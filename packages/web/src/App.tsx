@@ -12,6 +12,7 @@ const Hunt = lazy(() => import('./screens/Hunt').then((m) => ({ default: m.Hunt 
 const Verify = lazy(() => import('./screens/Verify').then((m) => ({ default: m.Verify })));
 const History = lazy(() => import('./screens/History').then((m) => ({ default: m.History })));
 const Host = lazy(() => import('./screens/Host').then((m) => ({ default: m.Host })));
+const Town = lazy(() => import('./screens/Town').then((m) => ({ default: m.Town })));
 
 /** Landing sections (scroll) and pages (routes). */
 const NAV: Array<[string, string]> = [
@@ -21,6 +22,7 @@ const NAV: Array<[string, string]> = [
   ['faq', 'FAQ'],
 ];
 const PAGES: Array<[string, string]> = [
+  ['town', 'Play'],
   ['history', 'History'],
   ['host', 'Host'],
 ];
@@ -55,6 +57,8 @@ export function App() {
     page = route[2] === 'verify' ? <Verify gameId={gameId} /> : <Hunt gameId={gameId} mode={route[2]} />;
   } else if (section === 'history') {
     page = <History />;
+  } else if (section === 'town') {
+    page = <Town seed={route[1]} />;
   } else if (section === 'host') {
     page = <Host gameId={route[1]} />;
   } else {
@@ -81,7 +85,7 @@ export function App() {
         {!account && <WalletHelp variant="icon" />}
         <ConnectButton />
       </header>
-      <main ref={mainRef} key={key} className={`route ${home ? '' : 'page wrap'}`}>
+      <main ref={mainRef} key={section === 'town' ? 'town' : key} className={`route ${home ? '' : section === 'town' ? 'town-route' : 'page wrap'}`}>
         <Suspense fallback={<div className="skeleton-grid" aria-busy="true" />}>{page}</Suspense>
       </main>
       {landing && (

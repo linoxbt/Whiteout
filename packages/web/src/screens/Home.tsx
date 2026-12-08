@@ -124,8 +124,8 @@ export function Home() {
                 See expeditions
               </a>
             )}
-            <a className="btn arrow magnetic" href="#field-guide" onClick={go('field-guide')}>
-              Field guide
+            <a className="btn arrow magnetic" href="#/town">
+              Play the town now
             </a>
           </div>
           <div className="hero-bar">

@@ -318,6 +318,8 @@ function Play({ hunt, v }: { hunt: HuntModel; v: HuntView }) {
         return;
       }
       if (v.tiles.has(`${x},${y}`) || v.trail.resolved.has(`${x},${y}`)) return speak(x, y, 'An open door', 'This lot has been opened already.', 'info');
+      // Only an active yeti can ask a seal; a frozen or finished one is refused for that reason instead.
+      if (me.status !== ExplorerStatus.ACTIVE) return speak(x, y, 'Elder Maren', 'The seal holds. Your night is over: watch the others.', 'seal');
       if (knocking.current) return;
       knocking.current = true;
       speak(x, y, 'Lofi knocks', 'Asking the seal for its key…', 'seal');

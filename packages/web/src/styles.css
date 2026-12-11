@@ -827,3 +827,132 @@ button.link-button::before { display: none; }
   .town-act:disabled { background: rgba(255, 255, 255, 0.85); color: var(--mist); }
 }
 .town-act:disabled { opacity: 1; }
+
+/* ---------- Whiteout Town 3D: dusk HUD, labels, minimap ---------- */
+.town.t3d .town-stage { background: #1b2440; border-color: rgba(255, 255, 255, 0.12); box-shadow: 0 30px 80px -30px rgba(8, 14, 32, 0.7); }
+.town.t3d .town-canvas { cursor: crosshair; }
+.town.t3d .town-clock, .town.t3d .town-ladder, .town.t3d .town-log, .town.t3d .town-hint, .town.t3d .town-bar {
+  background: rgba(12, 18, 36, 0.58); border: 1px solid rgba(255, 255, 255, 0.12); color: #e9eef8;
+  box-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.55); backdrop-filter: blur(14px) saturate(150%); -webkit-backdrop-filter: blur(14px) saturate(150%);
+}
+.town.t3d .town-clock b { color: #fff; text-shadow: 0 0 18px rgba(140, 190, 255, 0.35); }
+.town.t3d .town-clock .tele, .town.t3d .town-ladder .rk { color: rgba(233, 238, 248, 0.55); }
+.town.t3d .town-clock.low b { color: #ff7a6e; }
+.town.t3d .town-ladder .who { color: rgba(233, 238, 248, 0.5); }
+.town.t3d .town-ladder .amt { color: #ffd77a; }
+.town.t3d .town-ladder li.taken { background: rgba(255, 255, 255, 0.06); }
+.town.t3d .town-ladder li.taken .who { color: #e9eef8; }
+.town.t3d .town-ladder li.mine { background: linear-gradient(90deg, rgba(255, 207, 90, 0.35), rgba(255, 207, 90, 0.12)); }
+.town.t3d .town-ladder li.mine .who { color: #fff; }
+.town.t3d .town-log li { color: rgba(233, 238, 248, 0.82); border-left-color: rgba(255, 255, 255, 0.18); }
+.town.t3d .town-log li.k-relic { color: #ffe3a1; border-color: #ffcf5a; }
+.town.t3d .town-log li.k-clue { color: #cfe6ff; border-color: #7cc8ff; }
+.town.t3d .town-log li.k-rival { border-color: #ff7aa8; }
+.town.t3d .town-hint { color: rgba(233, 238, 248, 0.9); }
+.town.t3d .town-items .chip { background: rgba(255, 255, 255, 0.08); color: rgba(233, 238, 248, 0.55); }
+.town.t3d .town-items .chip.on { background: rgba(124, 200, 255, 0.18); color: #fff; border-color: rgba(124, 200, 255, 0.4); }
+.town.t3d .town-items button.chip.on:hover { background: rgba(124, 200, 255, 0.28); }
+.town.t3d .town-act { background: linear-gradient(180deg, #ffd977, #f0b43c); color: #1a1405; box-shadow: 0 6px 20px -6px rgba(255, 196, 70, 0.6); }
+.town.t3d .town-act:not(:disabled):hover { background: linear-gradient(180deg, #ffe08f, #f5bd4f); }
+.town.t3d .town-act kbd { background: rgba(0, 0, 0, 0.14); }
+.town.t3d .town-act:disabled { background: rgba(255, 255, 255, 0.08); color: rgba(233, 238, 248, 0.45); box-shadow: none; }
+.town.t3d .town-pad button { background: rgba(12, 18, 36, 0.55); color: #e9eef8; border: 1px solid rgba(255, 255, 255, 0.14); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.town.t3d .town-pad button:active { background: rgba(124, 200, 255, 0.3); }
+
+.town-tools { display: flex; justify-content: flex-end; gap: 6px; margin-bottom: 8px; }
+.town-zoom { display: inline-flex; gap: 4px; }
+.town-icon {
+  width: 36px; height: 36px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.9); cursor: pointer; font-size: 0.95rem; line-height: 1;
+  background: rgba(255, 255, 255, 0.82); color: var(--ink); display: inline-grid; place-items: center; font-weight: 700;
+}
+.town.t3d .town-icon { background: rgba(12, 18, 36, 0.58); border-color: rgba(255, 255, 255, 0.14); color: #fff; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.town.t3d .town-icon:hover { background: rgba(40, 56, 96, 0.7); }
+.town-stage.intro .town-hud, .town-stage.intro .town-pad { opacity: 0; pointer-events: none; }
+.town-hud { transition: opacity 0.6s ease; }
+
+.town-mini {
+  position: absolute; z-index: 2; right: 14px; bottom: 14px; width: 168px; height: 168px; border-radius: 16px; cursor: pointer;
+  border: 2px solid rgba(255, 255, 255, 0.75); box-shadow: 0 12px 30px -10px rgba(0, 0, 0, 0.6); image-rendering: auto; animation: town-in 0.6s var(--spring);
+}
+
+/* Labels pinned over the 3D world. */
+.t3-labels { position: absolute; inset: 0; pointer-events: none; z-index: 1; overflow: hidden; }
+.t3-labels > div { position: absolute; left: 0; top: 0; will-change: transform; white-space: nowrap; }
+.t3-tag span {
+  display: inline-block; font: 700 11px/1 var(--body); letter-spacing: 0.02em; color: #fff; padding: 4px 8px; border-radius: 999px;
+  background: var(--c); box-shadow: 0 3px 10px -2px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+.t3-status { display: grid; place-items: center; }
+.t3-ring { width: 30px; height: 30px; transform: rotate(-90deg); filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.5)); }
+.t3-ring circle { fill: none; stroke-width: 4.5; }
+.t3-ring .bg { stroke: rgba(10, 16, 30, 0.55); fill: rgba(10, 16, 30, 0.35); }
+.t3-ring .fg { stroke-linecap: round; }
+.t3-pill { font: 700 11px/1 var(--mono, monospace); padding: 5px 8px; border-radius: 999px; color: #fff; }
+.t3-pill.ice { background: linear-gradient(180deg, #7cc8ff, #3d8fd1); box-shadow: 0 0 18px rgba(124, 200, 255, 0.7); }
+.t3-rank {
+  display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; font: 800 13px/1 var(--display, system-ui); color: #3a2800;
+  background: radial-gradient(circle at 35% 30%, #fff3c4, #ffcf5a 55%, #d99a1e); box-shadow: 0 0 20px rgba(255, 207, 90, 0.8);
+}
+.t3-badge {
+  display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; font: 800 13px/1 system-ui; color: #fff;
+  box-shadow: 0 4px 12px -2px rgba(0, 0, 0, 0.5), inset 0 0 0 2px rgba(255, 255, 255, 0.5);
+}
+.t3-badge.relic { background: radial-gradient(circle at 35% 30%, #fff3c4, #ffcf5a 55%, #d99a1e); color: #5a3b00; box-shadow: 0 0 22px rgba(255, 207, 90, 0.9); }
+.t3-badge.empty { background: rgba(70, 84, 108, 0.85); font-size: 12px; }
+.t3-badge.item { background: rgba(47, 127, 181, 0.9); font-size: 13px; }
+.t3-badge.rumour { background: rgba(70, 84, 108, 0.55); opacity: 0.85; }
+.t3-near span {
+  display: inline-block; font: 600 12px/1 var(--body); color: #fff; padding: 6px 10px; border-radius: 8px;
+  background: rgba(12, 18, 36, 0.72); border: 1px solid rgba(255, 255, 255, 0.18); backdrop-filter: blur(6px);
+}
+.t3-bubble {
+  max-width: 240px; white-space: normal !important; font: 500 12.5px/1.4 var(--body); color: #13202f; padding: 9px 12px 10px;
+  background: #fffdf8; border-radius: 14px; box-shadow: 0 10px 30px -8px rgba(0, 0, 0, 0.55); margin-top: -10px;
+}
+.t3-bubble b { display: block; font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: #8a6a2a; margin-bottom: 2px; }
+.t3-bubble::after { content: ''; position: absolute; left: 50%; bottom: -6px; width: 12px; height: 12px; background: #fffdf8; transform: translateX(-50%) rotate(45deg); border-radius: 2px; }
+
+/* Cinematic title over the orbiting town. */
+.town.t3d .town-overlay { background: radial-gradient(120% 90% at 20% 100%, rgba(8, 12, 28, 0.82), rgba(8, 12, 28, 0.25) 60%, rgba(8, 12, 28, 0.05)); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.town.t3d .town-overlay.intro { place-items: end start; padding: clamp(16px, 4vw, 48px); }
+.town.t3d .town-card { background: rgba(12, 18, 36, 0.62); color: #e9eef8; border: 1px solid rgba(255, 255, 255, 0.14); backdrop-filter: blur(18px) saturate(150%); -webkit-backdrop-filter: blur(18px) saturate(150%); box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.7); }
+.town.t3d .town-card h1 { color: #fff; font-size: clamp(2.4rem, 6vw, 3.8rem); text-shadow: 0 4px 30px rgba(124, 200, 255, 0.35); }
+.town.t3d .town-card h1 em { font-style: normal; color: #ffd77a; }
+.town.t3d .town-card .tele { color: rgba(233, 238, 248, 0.6); }
+.town.t3d .town-card .lede { color: rgba(233, 238, 248, 0.88); }
+.town.t3d .town-rules li { color: rgba(233, 238, 248, 0.78); border-left-color: rgba(124, 200, 255, 0.45); }
+.town.t3d .town-rules b { color: #fff; }
+.town.t3d .town-card kbd { background: rgba(255, 255, 255, 0.12); color: #fff; }
+.town.t3d .town-ladder.big { background: rgba(255, 255, 255, 0.06); }
+.town.t3d .town-card .btn:not(.primary) { background: rgba(255, 255, 255, 0.1); color: #fff; border-color: rgba(255, 255, 255, 0.2); }
+.town-start { gap: 10px; }
+.town.t3d .town-start { background: linear-gradient(180deg, #ffd977, #f0b43c); color: #1a1405; border: 0; box-shadow: 0 10px 30px -8px rgba(255, 196, 70, 0.7); }
+.town-start kbd { font-family: var(--mono); font-size: 0.68rem; padding: 1px 6px; border-radius: 5px; background: rgba(0, 0, 0, 0.12) !important; color: inherit !important; }
+.town-keys { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 16px 0 0; font-size: 0.78rem; color: rgba(233, 238, 248, 0.6); }
+.town:not(.t3d) .town-keys { color: var(--faint); }
+@media (pointer: coarse) { .town-keys { display: none; } }
+
+@media (max-width: 760px) {
+  .town-mini { width: 104px; height: 104px; top: 62px; right: 8px; bottom: auto; border-radius: 12px; }
+  .town-tools { position: absolute; top: -2px; right: 0; margin: 0; }
+  .town-tools .town-zoom { display: none; }
+  .town-icon { width: 32px; height: 32px; }
+  .town.t3d .town-overlay.intro { place-items: end center; padding: 10px; }
+  .town.t3d .town-card { padding: 18px; }
+  .town.t3d .town-card .lede { font-size: 0.92rem; margin-bottom: 10px; }
+  .town.t3d .town-rules { gap: 7px; }
+  .town.t3d .town-rules li { font-size: 0.84rem; }
+}
+@media (min-width: 761px) {
+  .town-hud.top-right { display: flex; flex-direction: column; }
+}
+.town-stage.wide .town-mini { width: 200px; height: 200px; }
+.town.t3d .town-card .btn.primary { background: linear-gradient(180deg, #ffd977, #f0b43c); color: #1a1405; border: 0; box-shadow: 0 10px 30px -8px rgba(255, 196, 70, 0.7); }
+@media (max-width: 760px) {
+  .town.t3d .town-bar { background: none; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .town.t3d .town-items .chip { background: rgba(12, 18, 36, 0.62); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .town.t3d .town-act:disabled { background: rgba(12, 18, 36, 0.62); color: rgba(233, 238, 248, 0.5); }
+  .town-tools { top: -42px; }
+  .town.t3d .town-rules li { padding-left: 10px; }
+  .town.t3d .town-overlay.intro .town-card > .tele:not(:first-child) { display: none; }
+}

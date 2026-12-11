@@ -6,6 +6,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { HUNT_MS, POT, SHARES, TownGame, type LogLine } from '../town/sim';
 import { camera, draw, screenToTile, type Camera } from '../town/render';
+import { TownAudio } from '../town3d/audio';
+import { drawMinimap, minimapTile } from '../town3d/minimap';
+import { TownRenderer, webglAvailable } from '../town3d/scene';
 
 const KEY_DIRS: Record<string, number> = {
   ArrowUp: 0,
@@ -46,39 +49,76 @@ export function Town({ seed: seedParam }: { seed?: string }) {
   const [, setTick] = useState(0);
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const cam = useRef<Camera | null>(null);
+  const labels = useRef<HTMLDivElement>(null);
+  const mini = useRef<HTMLCanvasElement>(null);
   const startedRef = useRef(false);
   const wideRef = useRef(false);
   const [wide, setWide] = useState(false);
+  const use3d = useMemo(() => webglAvailable(), []);
+  const audio = useMemo(() => new TownAudio(), []);
+  const [muted, setMuted] = useState(audio.muted);
+  const view = useRef<{ pick(x: number, y: number): { x: number; y: number } | null; zoom(f: number): void } | null>(null);
   startedRef.current = started;
 
-  // The frame loop: step the rules, then draw.
+  useEffect(() => () => audio.dispose(), [audio]);
+
+  // The frame loop: step the rules, then draw (3D when WebGL is there, else the flat map).
   useEffect(() => {
     const cv = canvas.current!;
-    const ctx = cv.getContext('2d')!;
     let raf = 0;
     let last = performance.now();
+    let r3: TownRenderer | null = null;
+    let ctx2: CanvasRenderingContext2D | null = null;
+    let cam: Camera | null = null;
+    if (use3d) {
+      r3 = new TownRenderer(cv, labels.current!, game);
+      r3.onFootstep = (s) => audio.footstep(s);
+      view.current = {
+        pick: (x, y) => r3!.pick(x, y),
+        zoom: (f) => r3!.zoomBy(f),
+      };
+    } else {
+      ctx2 = cv.getContext('2d')!;
+      view.current = {
+        pick: (x, y) => {
+          if (!cam) return null;
+          const rect = cv.getBoundingClientRect();
+          return screenToTile(cam, x - rect.left, y - rect.top);
+        },
+        zoom: () => {},
+      };
+    }
     const frame = (now: number) => {
       const dt = Math.min(100, now - last);
       last = now;
       if (startedRef.current) game.update(dt);
+      const evs = game.events.splice(0);
+      audio.events(evs, game.player.driving, game.blizzard.active);
       const rect = cv.getBoundingClientRect();
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const w = Math.round(rect.width * dpr);
-      const h = Math.round(rect.height * dpr);
-      if (cv.width !== w || cv.height !== h) {
-        cv.width = w;
-        cv.height = h;
-      }
       // Wide screens keep the HUD in the side columns; narrower ones leave room for the action bar.
-      const wide = rect.width >= 1180;
-      if (wideRef.current !== wide) {
-        wideRef.current = wide;
-        setWide(wide);
+      const isWide = rect.width >= 1180;
+      if (wideRef.current !== isWide) {
+        wideRef.current = isWide;
+        setWide(isWide);
       }
-      const inset = wide ? { top: 10, bottom: 10 } : rect.width >= 760 ? { top: 70, bottom: 96 } : { top: 70, bottom: 120 };
-      cam.current = camera(game, rect.width, rect.height, cam.current, inset);
-      draw(ctx, game, cam.current, rect.width, rect.height, dpr, dt, now);
+      if (r3) {
+        r3.events(evs);
+        r3.intro = !startedRef.current;
+        r3.resize(Math.round(rect.width), Math.round(rect.height));
+        r3.render(dt, now);
+      } else if (ctx2) {
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const w = Math.round(rect.width * dpr);
+        const h = Math.round(rect.height * dpr);
+        if (cv.width !== w || cv.height !== h) {
+          cv.width = w;
+          cv.height = h;
+        }
+        const inset = isWide ? { top: 10, bottom: 10 } : rect.width >= 760 ? { top: 70, bottom: 96 } : { top: 70, bottom: 120 };
+        cam = camera(game, rect.width, rect.height, cam, inset);
+        draw(ctx2, game, cam, rect.width, rect.height, dpr, dt, now);
+      }
+      if (mini.current && startedRef.current) drawMinimap(mini.current, game, now);
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
@@ -87,8 +127,16 @@ export function Town({ seed: seedParam }: { seed?: string }) {
     return () => {
       cancelAnimationFrame(raf);
       clearInterval(hud);
+      r3?.dispose();
+      view.current = null;
     };
-  }, [game]);
+  }, [game, use3d, audio]);
+
+  const start = () => {
+    audio.start();
+    audio.ui();
+    setStarted(true);
+  };
 
   // Keyboard: arrows/WASD to walk (hold to keep walking), E or Space to act, F for the flashlight.
   useEffect(() => {
@@ -107,7 +155,7 @@ export function Town({ seed: seedParam }: { seed?: string }) {
       if (e.code === 'Space' || e.code === 'KeyE' || e.code === 'Enter') {
         e.preventDefault();
         if (!startedRef.current) {
-          if (e.code !== 'KeyE') setStarted(true);
+          if (e.code !== 'KeyE') start();
           return;
         }
         game.act();
@@ -128,11 +176,47 @@ export function Town({ seed: seedParam }: { seed?: string }) {
     };
   }, [game]);
 
-  const onTap = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!started || !cam.current) return;
-    const r = e.currentTarget.getBoundingClientRect();
-    const tile = screenToTile(cam.current, e.clientX - r.left, e.clientY - r.top);
-    game.tap(tile.x, tile.y);
+  // Taps walk, search and talk; a wheel or a pinch zooms.
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<number | null>(null);
+  const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.current.size === 2) {
+      const [a, b] = [...pointers.current.values()];
+      pinch.current = Math.hypot(a!.x - b!.x, a!.y - b!.y);
+      return;
+    }
+    if (!started) return;
+    const tile = view.current?.pick(e.clientX, e.clientY);
+    if (tile) game.tap(tile.x, tile.y);
+  };
+  const onMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!pointers.current.has(e.pointerId)) return;
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.current.size === 2 && pinch.current) {
+      const [a, b] = [...pointers.current.values()];
+      const d = Math.hypot(a!.x - b!.x, a!.y - b!.y);
+      view.current?.zoom(pinch.current / d);
+      pinch.current = d;
+    }
+  };
+  const onUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    pointers.current.delete(e.pointerId);
+    if (pointers.current.size < 2) pinch.current = null;
+  };
+  useEffect(() => {
+    const cv = canvas.current!;
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      view.current?.zoom(Math.exp(e.deltaY * 0.0012));
+    };
+    cv.addEventListener('wheel', wheel, { passive: false });
+    return () => cv.removeEventListener('wheel', wheel);
+  }, []);
+  const onMini = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!started) return;
+    const t = minimapTile(e.currentTarget, e.clientX, e.clientY);
+    game.tap(t.x, t.y);
   };
 
   const hold = (d: number | null) => (e: React.PointerEvent) => {
@@ -160,9 +244,18 @@ export function Town({ seed: seedParam }: { seed?: string }) {
   const log = g.log.slice(-5).reverse();
 
   return (
-    <div className="town">
-      <div className={`town-stage ${wide ? 'wide' : ''}`} ref={stage}>
-        <canvas ref={canvas} className="town-canvas" onPointerDown={onTap} aria-label="The snowed-in town. Tap to walk, search and talk." />
+    <div className={`town ${use3d ? 't3d' : ''}`}>
+      <div className={`town-stage ${wide ? 'wide' : ''} ${started ? 'live' : 'intro'}`} ref={stage}>
+        <canvas
+          ref={canvas}
+          className="town-canvas"
+          onPointerDown={onDown}
+          onPointerMove={onMove}
+          onPointerUp={onUp}
+          onPointerCancel={onUp}
+          aria-label="The snowed-in town. Tap to walk, search and talk."
+        />
+        <div className="t3-labels" ref={labels} aria-hidden="true" />
 
         <div className="town-hud top-left">
           <div className={`town-clock ${g.timeLeft < 30_000 ? 'low' : ''}`}>
@@ -184,6 +277,29 @@ export function Town({ seed: seedParam }: { seed?: string }) {
         </div>
 
         <div className="town-hud top-right">
+          <div className="town-tools">
+            <button
+              className="town-icon"
+              onClick={() => {
+                audio.setMuted(!muted);
+                setMuted(!muted);
+              }}
+              title={muted ? 'Sound off' : 'Sound on'}
+              aria-label={muted ? 'Turn sound on' : 'Turn sound off'}
+            >
+              {muted ? '🔇' : '🔊'}
+            </button>
+            {use3d && (
+              <span className="town-zoom">
+                <button className="town-icon" onClick={() => view.current?.zoom(0.85)} aria-label="Zoom in">
+                  +
+                </button>
+                <button className="town-icon" onClick={() => view.current?.zoom(1.18)} aria-label="Zoom out">
+                  −
+                </button>
+              </span>
+            )}
+          </div>
           <ul className="town-log" aria-live="polite">
             {log.map((l: LogLine) => (
               <li key={`${l.t}-${l.text}`} className={`k-${l.kind}`}>
@@ -192,6 +308,8 @@ export function Town({ seed: seedParam }: { seed?: string }) {
             ))}
           </ul>
         </div>
+
+        {started && <canvas ref={mini} className="town-mini" onPointerDown={onMini} aria-label="Town map: tap to walk there" />}
 
         <div className="town-hud bottom">
           <div className="town-hint">{hint}</div>
@@ -229,10 +347,12 @@ export function Town({ seed: seedParam }: { seed?: string }) {
         </div>
 
         {!started && (
-          <div className="town-overlay">
+          <div className="town-overlay intro">
             <div className="town-card">
               <span className="tele">Practice hunt · town #{seed}</span>
-              <h1>Whiteout Town</h1>
+              <h1>
+                Whiteout <em>Town</em>
+              </h1>
               <p className="lede">A blizzard has snowed in the town. Three relics are hidden in its houses, and three rival yetis want them too.</p>
               <ul className="town-rules">
                 <li>
@@ -249,9 +369,21 @@ export function Town({ seed: seedParam }: { seed?: string }) {
                 </li>
               </ul>
               <p className="tele">First relic 0.60 · second 0.25 · third 0.15 SUI (pretend in practice)</p>
-              <button className="btn primary" onClick={() => setStarted(true)} autoFocus>
-                Start the hunt
+              <button className="btn primary town-start" onClick={start} autoFocus>
+                Start the hunt <kbd>Enter</kbd>
               </button>
+              <p className="town-keys">
+                <span>
+                  <kbd>WASD</kbd> / <kbd>↑↓←→</kbd> walk
+                </span>
+                <span>
+                  <kbd>E</kbd> search · talk
+                </span>
+                <span>
+                  <kbd>F</kbd> flashlight
+                </span>
+                <span>scroll to zoom</span>
+              </p>
             </div>
           </div>
         )}

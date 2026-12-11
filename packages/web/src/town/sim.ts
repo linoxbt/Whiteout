@@ -83,6 +83,19 @@ export interface Car extends Mover {
   prev: number;
 }
 
+/** Moments the view and sound react to (drained each frame by the renderer). */
+export type GameEvent =
+  | { type: 'step'; actor: string; x: number; y: number; driving: boolean }
+  | { type: 'search'; actor: string; building: number }
+  | { type: 'found'; actor: string; building: number; content: Content }
+  | { type: 'freeze'; actor: string; x: number; y: number; ice: boolean; saved: boolean }
+  | { type: 'talk'; villager: number }
+  | { type: 'drive'; actor: string }
+  | { type: 'flashlight' }
+  | { type: 'storm'; on: boolean }
+  | { type: 'plow'; x: number; y: number }
+  | { type: 'over' };
+
 export interface LogLine {
   t: number;
   text: string;
@@ -131,6 +144,7 @@ export class TownGame {
   quadrant: { x0: number; y0: number; until: number } | null = null;
   bubble: { villager: number; text: string; until: number } | null = null;
   log: LogLine[] = [];
+  events: GameEvent[] = [];
   over = false;
   heldDir: number | null = null;
   /** Called on arrival of a tap-to-walk path: search or talk there. */
@@ -208,6 +222,11 @@ export class TownGame {
       const i = this.r.int(W * W);
       if (ok(this.town.tiles[i]!) && !this.town.secret.hazards.has(i)) return { x: i % W, y: Math.floor(i / W) };
     }
+  }
+
+  emit(e: GameEvent) {
+    this.events.push(e);
+    if (this.events.length > 200) this.events.shift();
   }
 
   say(text: string, kind: LogLine['kind']) {
@@ -343,6 +362,7 @@ export class TownGame {
     if (!c) return;
     if (c.kind === 'talk') return this.talk(c.villager, this.player);
     this.player.searching = { building: c.building.id, until: this.now + SEARCH_MS };
+    this.emit({ type: 'search', actor: this.player.id, building: c.building.id });
   }
 
   /** Search one particular building the player stands next to. */
@@ -355,12 +375,14 @@ export class TownGame {
       return;
     }
     p.searching = { building: b.id, until: this.now + SEARCH_MS };
+    this.emit({ type: 'search', actor: p.id, building: b.id });
   }
 
   useFlashlight() {
     const p = this.player;
     if (p.flashlights <= 0 || this.frozen(p)) return;
     p.flashlights--;
+    this.emit({ type: 'flashlight' });
     let found = 0;
     for (const h of this.town.secret.hazards) {
       const hx = h % W;
@@ -385,6 +407,7 @@ export class TownGame {
     if (!path) return;
     p.fuel--;
     p.driving = true;
+    this.emit({ type: 'drive', actor: p.id });
     p.speed = 11;
     p.path = path;
     this.onArrive = null;
@@ -408,6 +431,7 @@ export class TownGame {
     if (this.bubble && this.now > this.bubble.until) this.bubble = null;
     if (this.relics.length >= 3 || this.now >= HUNT_MS) {
       this.over = true;
+      this.emit({ type: 'over' });
       this.say(this.relics.length >= 3 ? 'All three relics are found. The hunt is over.' : 'Time is up. The hunt is over.', 'info');
     }
   }
@@ -426,10 +450,12 @@ export class TownGame {
       });
       this.r.shuffle(roads);
       roads.slice(0, 9).forEach((i) => this.drifts.add(i));
+      this.emit({ type: 'storm', on: true });
       this.say('Blizzard! Snowdrifts block 9 stretches of road. The snowplow is on its way.', 'storm');
     }
     if (b.active && this.now >= b.until) {
       b.active = false;
+      this.emit({ type: 'storm', on: false });
       this.say('The blizzard passes.', 'storm');
     }
     // Drifts melt a while after the storm, if the plow hasn't cleared them.
@@ -470,10 +496,12 @@ export class TownGame {
     const entered = this.advance(a, dt);
     if (entered) {
       const i = idx(entered.x, entered.y);
+      this.emit({ type: 'step', actor: a.id, x: entered.x, y: entered.y, driving: a.driving });
       if (this.town.secret.hazards.has(i)) {
         const ice = this.town.tiles[i] === Tile.ICE;
         this.publicHazards.add(i);
         a.path = [];
+        this.emit({ type: 'freeze', actor: a.id, x: entered.x, y: entered.y, ice, saved: a.warm });
         if (a.warm) {
           a.warm = false;
           this.say(`${a.bot ? a.name : 'You'} ${ice ? 'cracked through thin ice' : 'sank into a deep drift'}, but the cocoa kept ${a.bot ? 'them' : 'you'} warm.`, 'freeze');
@@ -506,6 +534,7 @@ export class TownGame {
     const b = this.town.buildings[id]!;
     const content = this.town.secret.contents[id]!;
     const who = a.bot ? a.name : 'You';
+    if (b.kind !== 'house' || !this.searched.has(id)) this.emit({ type: 'found', actor: a.id, building: id, content });
     if (b.kind === 'cafe') {
       a.usedShops.add(id);
       a.warm = true;
@@ -561,6 +590,7 @@ export class TownGame {
       text = `${v.name}: "${this.clue(v, a)}"`;
     }
     if (!a.bot) {
+      this.emit({ type: 'talk', villager: v.id });
       this.bubble = { villager: v.id, text, until: this.now + 5500 };
       this.say(text, 'clue');
     }
@@ -608,6 +638,7 @@ export class TownGame {
       const b = this.town.buildings[a.goal.building]!;
       if (isNextTo(this.town, a.x, a.y, b.id) && this.canSearch(a, b)) {
         a.searching = { building: b.id, until: this.now + BOT_SEARCH_MS };
+        this.emit({ type: 'search', actor: a.id, building: b.id });
         a.goal = null;
         return;
       }
@@ -630,6 +661,7 @@ export class TownGame {
     });
     if (isNextTo(this.town, a.x, a.y, target.id)) {
       a.searching = { building: target.id, until: this.now + BOT_SEARCH_MS };
+      this.emit({ type: 'search', actor: a.id, building: target.id });
       return;
     }
     if (!path) {
@@ -689,6 +721,7 @@ export class TownGame {
     }
     const entered = this.advance(c, dt);
     if (entered && c.kind === 'plow' && this.drifts.delete(idx(entered.x, entered.y))) {
+      this.emit({ type: 'plow', x: entered.x, y: entered.y });
       // The plow clears the drift it drives through.
     }
   }

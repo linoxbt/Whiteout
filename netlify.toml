@@ -8,7 +8,7 @@
   NODE_VERSION = "22"
   VITE_NETWORK = "testnet"
 
-# Also in packages/web/public/_headers, which zip/API deploys use.
+# Also in packages/web/public/_headers (zip/API deploys) and vercel.json (Vercel).
 [[headers]]
   for = "/*"
   [headers.values]

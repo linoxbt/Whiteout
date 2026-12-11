@@ -1,5 +1,5 @@
 # Netlify applies this file on every deploy, including zip/API deploys that skip
-# netlify.toml. Keep it in step with the [[headers]] in netlify.toml.
+# netlify.toml. Keep it in step with the [[headers]] in netlify.toml and vercel.json.
 /*
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff

@@ -330,3 +330,101 @@ export function printTexture() {
   g.fill();
   return tex(c);
 }
+
+/** The door seal: a ring of runes with a keyhole, drawn in white for tinting. */
+export function sealTexture() {
+  const S = 256;
+  const { c, g } = canvas(S, S);
+  g.clearRect(0, 0, S, S);
+  g.translate(S / 2, S / 2);
+  const glow = g.createRadialGradient(0, 0, 10, 0, 0, 124);
+  glow.addColorStop(0, 'rgba(255,255,255,0.35)');
+  glow.addColorStop(0.6, 'rgba(255,255,255,0.12)');
+  glow.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = glow;
+  g.fillRect(-S / 2, -S / 2, S, S);
+  g.strokeStyle = '#ffffff';
+  g.lineWidth = 7;
+  g.beginPath();
+  g.arc(0, 0, 92, 0, Math.PI * 2);
+  g.stroke();
+  g.lineWidth = 3;
+  g.beginPath();
+  g.arc(0, 0, 70, 0, Math.PI * 2);
+  g.stroke();
+  // Runes between the rings.
+  for (let i = 0; i < 12; i++) {
+    g.save();
+    g.rotate((i / 12) * Math.PI * 2);
+    g.lineWidth = 4;
+    g.beginPath();
+    const k = i % 3;
+    if (k === 0) {
+      g.moveTo(-6, -86);
+      g.lineTo(0, -76);
+      g.lineTo(6, -86);
+    } else if (k === 1) {
+      g.moveTo(0, -88);
+      g.lineTo(0, -74);
+      g.moveTo(-5, -81);
+      g.lineTo(5, -81);
+    } else {
+      g.arc(0, -81, 5, 0, Math.PI * 2);
+    }
+    g.stroke();
+    g.restore();
+  }
+  // Keyhole.
+  g.fillStyle = '#ffffff';
+  g.beginPath();
+  g.arc(0, -12, 18, 0, Math.PI * 2);
+  g.fill();
+  g.beginPath();
+  g.moveTo(-11, -4);
+  g.lineTo(11, -4);
+  g.lineTo(16, 36);
+  g.lineTo(-16, 36);
+  g.closePath();
+  g.fill();
+  return tex(c);
+}
+
+/** Snow with a street grid: packed lanes along the south and east of every lot. */
+export function laneTexture(cells: number, px = 48) {
+  const S = cells * px;
+  const { c, g } = canvas(S, S);
+  g.fillStyle = '#f4f7fb';
+  g.fillRect(0, 0, S, S);
+  for (let i = 0; i < 2600; i++) {
+    g.fillStyle = `rgba(150,170,200,${hash(i) * 0.06})`;
+    const r = 2 + hash(i * 3) * 10;
+    g.beginPath();
+    g.arc(hash(i * 5) * S, hash(i * 7) * S, r, 0, Math.PI * 2);
+    g.fill();
+  }
+  // Lanes: a strip on the east side and south side of every cell (canvas y grows south).
+  const lane = px * 0.42;
+  g.fillStyle = 'rgba(196,208,226,0.32)';
+  for (let k = 0; k < cells; k++) {
+    g.fillRect(k * px + px - lane, 0, lane, S);
+    g.fillRect(0, k * px + px - lane, S, lane);
+  }
+  // Wheel ruts and footprints in the lanes.
+  g.strokeStyle = 'rgba(130,150,180,0.16)';
+  g.lineWidth = 2;
+  for (let k = 0; k < cells; k++) {
+    for (const o of [0.3, 0.7]) {
+      g.beginPath();
+      g.moveTo(k * px + px - lane + lane * o, 0);
+      g.lineTo(k * px + px - lane + lane * o, S);
+      g.stroke();
+      g.beginPath();
+      g.moveTo(0, k * px + px - lane + lane * o);
+      g.lineTo(S, k * px + px - lane + lane * o);
+      g.stroke();
+    }
+  }
+  const t = tex(c);
+  t.anisotropy = 4;
+  return t;
+}

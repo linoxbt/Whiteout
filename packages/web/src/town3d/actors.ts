@@ -74,7 +74,11 @@ export interface YetiView {
   speed: number;
 }
 
-export function buildYeti(color: string, me: boolean): YetiView {
+/**
+ * A yeti. `lofi` dresses it as Lofi, the hero: a knit beanie with a pom-pom and a
+ * longer scarf, so the player always stands out from the rivals.
+ */
+export function buildYeti(color: string, me: boolean, lofi = me): YetiView {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
@@ -114,7 +118,23 @@ export function buildYeti(color: string, me: boolean): YetiView {
     const h = mesh(new THREE.ConeGeometry(0.03, 0.1, 8), horn);
     h.position.set(s * 0.1, 0.12, -0.01);
     h.rotation.z = -s * 0.5;
+    h.userData.horn = true;
     head.add(h);
+  }
+  if (lofi) {
+    // Knit beanie in the scarf colour, with a cream band and pom-pom; it hides the horns.
+    for (const h of head.children) if (h.userData.horn) h.visible = false;
+    const cap = mesh(new THREE.SphereGeometry(0.165, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), scarf);
+    cap.position.y = 0.035;
+    cap.scale.set(1.02, 0.95, 1.02);
+    head.add(cap);
+    const band = mesh(new THREE.TorusGeometry(0.158, 0.03, 8, 22), mat('#f3ead8', { roughness: 0.95 }));
+    band.rotation.x = Math.PI / 2;
+    band.position.y = 0.04;
+    head.add(band);
+    const pom = mesh(new THREE.IcosahedronGeometry(0.055, 1), mat('#f3ead8', { roughness: 1 }));
+    pom.position.y = 0.21;
+    head.add(pom);
   }
   const mouth = mesh(new THREE.TorusGeometry(0.03, 0.007, 6, 12, Math.PI), dark, false);
   mouth.position.set(0, -0.05, 0.155);
@@ -173,7 +193,12 @@ export function buildYeti(color: string, me: boolean): YetiView {
     if ((o as THREE.Mesh).isMesh) o.receiveShadow = true;
   });
   // An x-ray silhouette in the yeti's colour shows through houses and trees.
-  const ghost = keep(new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5, depthWrite: false, depthFunc: THREE.GreaterDepth }));
+  // It is drawn in the opaque pass after houses (order 20) but before the yeti's own
+  // parts (order 21), so only houses and trees can reveal it, never the yeti itself.
+  const ghost = keep(new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(0.8), depthWrite: false, depthFunc: THREE.GreaterDepth }));
+  root.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) o.renderOrder = 21;
+  });
   for (const part of [torso, head.children[0] as THREE.Mesh]) {
     const g = new THREE.Mesh(part.geometry, ghost);
     g.renderOrder = 20;
@@ -187,20 +212,36 @@ export function buildYeti(color: string, me: boolean): YetiView {
 
 export function updateYeti(v: YetiView, a: Actor, now: number, frozen: boolean, dt: number, t: number) {
   const p = pos(a);
-  const X = wx(p.x);
-  const Z = wz(p.y);
+  void now;
+  poseYeti(v, wx(p.x), wz(p.y), heading(a, v.yaw), {
+    frozen,
+    searching: !!a.searching,
+    celebrate: a.rank !== null,
+    driving: a.driving ? laneOffset(a) : null,
+  }, dt, t);
+}
+
+export interface YetiPose {
+  frozen: boolean;
+  searching: boolean;
+  celebrate: boolean;
+  /** Lane offset while driving, or null when on foot. */
+  driving: { x: number; z: number } | null;
+}
+
+/** Moves and animates a yeti at world position (X, Z), turning toward wantYaw. */
+export function poseYeti(v: YetiView, X: number, Z: number, wantYaw: number, o: YetiPose, dt: number, t: number) {
+  const frozen = o.frozen;
   const moved = Math.hypot(X - v.last.x, Z - v.last.y);
   v.last = { x: X, y: Z };
   v.speed += ((dt > 0 ? moved / (dt / 1000) : 0) - v.speed) * 0.3;
-  const want = heading(a, v.yaw);
-  v.yaw += angleTo(v.yaw, want) * Math.min(1, dt / 90);
+  v.yaw += angleTo(v.yaw, wantYaw) * Math.min(1, dt / 90);
 
-  v.car.root.visible = a.driving;
-  v.body.visible = !a.driving;
-  if (a.driving) {
+  v.car.root.visible = !!o.driving;
+  v.body.visible = !o.driving;
+  if (o.driving) {
     // Keep right on the road like the other cars.
-    const side = laneOffset(a);
-    v.root.position.set(X + side.x, 0, Z + side.z);
+    v.root.position.set(X + o.driving.x, 0, Z + o.driving.z);
     v.root.rotation.y = v.yaw;
     animateCar(v.car, v.speed, t, false);
     v.ice.visible = false;
@@ -220,7 +261,7 @@ export function updateYeti(v: YetiView, a: Actor, now: number, frozen: boolean, 
   v.armR.rotation.x = s * 0.6 * k;
   v.body.position.y = walking ? Math.abs(Math.cos(v.phase)) * 0.04 : Math.sin(t / 600 + v.phase) * 0.008;
   v.body.rotation.z = walking ? s * 0.06 : 0;
-  if (a.searching && !frozen) {
+  if (o.searching && !frozen) {
     // Rummage: lean in and dig with both arms.
     const r = Math.sin(t / 90);
     v.body.rotation.x = 0.25;
@@ -237,14 +278,14 @@ export function updateYeti(v: YetiView, a: Actor, now: number, frozen: boolean, 
     v.armL.rotation.z = -0.25;
     v.armR.rotation.z = 0.25;
   }
-  if (a.rank !== null && !a.searching) {
+  if (o.celebrate && !o.searching) {
     // Celebrate: arms up, a little hop.
     v.armL.rotation.z = -2.6 + Math.sin(t / 150) * 0.2;
     v.armR.rotation.z = 2.6 - Math.sin(t / 150) * 0.2;
     v.body.position.y = Math.abs(Math.sin(t / 220)) * 0.06;
   }
   if (v.marker) {
-    v.marker.visible = a.rank === null;
+    v.marker.visible = !o.celebrate;
     v.marker.position.y = 1.25 + Math.abs(Math.sin(t / 260)) * 0.08;
     v.marker.rotation.y = t / 500;
   }

@@ -602,6 +602,32 @@ export class Hunt {
     }
   }
 
+  /**
+   * Knock on a far door: ask the Seal key servers for a tile the player is not standing
+   * on. The contract's seal_approve refuses, so the seal holds. This is a real key
+   * request, the demo's proof that nobody can read ahead. Uses the reading session the
+   * player already has (never prompts); without one it reports 'no-session'.
+   */
+  async knockSeal(x: number, y: number): Promise<'held' | 'opened' | 'no-session' | 'error'> {
+    const me = this.view.me;
+    const game = this.view.game;
+    if (!me || !game || !this.address) return 'error';
+    const sessionKey = await loadSession(this.address);
+    if (!sessionKey) return 'no-session';
+    try {
+      const ct = await this.#ciphertext(x, y);
+      await decryptTiles({
+        seal, suiClient, ctx: this.ctx, gameId: this.gameId, explorerId: me.id,
+        dealerPk: game.dealerPk, dealTs: game.dealTs, threshold: config.sealThreshold, sessionKey, tiles: [{ x, y, ct }], retries: 1,
+      });
+      // Never expected: the policy would be broken. The plaintext is not kept or shown.
+      return 'opened';
+    } catch (e) {
+      const err = e as Error;
+      return /NoAccess|denied|InvalidParameter|not.*allowed|policy|abort/i.test(`${err.name} ${err.message}`) ? 'held' : 'error';
+    }
+  }
+
   async #ciphertext(x: number, y: number): Promise<Uint8Array> {
     const key = `${x},${y}`;
     const hit = this.#cts.get(key) ?? (await kvGet<Uint8Array>(`ct:${this.view.game!.quiltId}:${key}`));

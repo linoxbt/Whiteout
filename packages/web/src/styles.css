@@ -956,3 +956,68 @@ button.link-button::before { display: none; }
   .town.t3d .town-rules li { padding-left: 10px; }
   .town.t3d .town-overlay.intro .town-card > .tele:not(:first-child) { display: none; }
 }
+
+/* Hollowmere: the live hunt in 3D. */
+.hunt3d {
+  position: relative; width: 100%; aspect-ratio: 4 / 3; max-height: min(78vh, 760px); min-height: 360px; border-radius: 18px; overflow: hidden;
+  background: #1c2a52; box-shadow: 0 20px 50px -24px rgba(10, 20, 40, 0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.hunt3d canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: pointer; }
+@media (max-width: 700px) { .hunt3d { aspect-ratio: 3 / 4; border-radius: 14px; } }
+.hunt3d-tools { position: absolute; top: 10px; right: 10px; z-index: 2; display: flex; gap: 6px; }
+.hunt3d-tools button {
+  width: 34px; height: 34px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(12, 18, 36, 0.66); color: #fff;
+  font: 700 16px/1 var(--body); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); padding: 0; display: grid; place-items: center;
+}
+.hunt3d-tools button:hover { background: rgba(12, 18, 36, 0.82); }
+.hunt3d-key {
+  position: absolute; left: 10px; bottom: 10px; z-index: 2; display: flex; flex-wrap: wrap; gap: 6px 12px; padding: 7px 11px; border-radius: 10px; max-width: calc(100% - 20px);
+  background: rgba(12, 18, 36, 0.62); color: rgba(233, 238, 248, 0.9); font: 600 11px/1.2 var(--body); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+}
+.hunt3d-key span { display: inline-flex; align-items: center; gap: 6px; }
+.hunt3d-key i { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+.hunt3d-key i.seal { border: 2px solid #7fd8ff; box-shadow: 0 0 8px #7fd8ff; }
+.hunt3d-key i.warm { background: linear-gradient(90deg, #6f9fd8, #ffd36b, #ff5a24); width: 22px; border-radius: 6px; }
+.hunt3d-key i.ice { background: #27486b; border: 1px solid #9ec4e6; }
+.hunt3d-key i.ember { background: radial-gradient(circle, #fff3c4, #ffb340 60%, #d9781e); box-shadow: 0 0 8px #ffb340; }
+@media (max-width: 520px) { .hunt3d-key span:nth-child(n + 3) { display: none; } }
+.t3-cluewrap { pointer-events: none; }
+.t3-clue {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px 3px 4px; border-radius: 999px; font: 700 11px/1 var(--body); color: #fff;
+  background: rgba(12, 18, 36, 0.72); box-shadow: 0 4px 12px -4px rgba(0, 0, 0, 0.6);
+}
+.t3-clue b { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--w); color: #10182a; font-size: 11px; }
+.t3-clue i { font-style: normal; color: #ffb4a8; }
+.t3-clue.k1 { background: #27486b; padding: 4px 8px; }
+.t3-clue.k2 { background: #2f7fb5; padding: 4px 8px; }
+.t3-clue.k3 { background: #a8452f; padding: 4px 8px; }
+.t3-clue.k4 { background: linear-gradient(180deg, #ffd977, #f0b43c); color: #3a2800; padding: 4px 8px; }
+.t3-tag em { font-style: normal; opacity: 0.75; font-weight: 600; margin-left: 3px; }
+.t3-pill.seal { background: linear-gradient(180deg, #5fb6e6, #2f7fb5); box-shadow: 0 0 16px rgba(127, 216, 255, 0.6); font-family: var(--body); }
+.t3-bubble[data-tone='seal'] { background: #0f1b33; color: #e8f6ff; border: 1px solid rgba(127, 216, 255, 0.5); box-shadow: 0 0 30px -4px rgba(127, 216, 255, 0.55); }
+.t3-bubble[data-tone='seal'] b { color: #7fd8ff; }
+.t3-bubble[data-tone='seal']::after { background: #0f1b33; border-right: 1px solid rgba(127, 216, 255, 0.5); border-bottom: 1px solid rgba(127, 216, 255, 0.5); }
+.t3-bubble[data-tone='warn'] b { color: #b4441d; }
+.board { position: relative; }
+.board-flip {
+  display: block; margin: 8px 0 0 auto; padding: 5px 10px; font: 600 12px/1 var(--body); border-radius: 8px; border: 1px solid var(--line, rgba(30, 60, 90, 0.14));
+  background: transparent; color: var(--muted, #5b6b7d); cursor: pointer;
+}
+.board-flip:hover { color: var(--ink, #13202f); }
+.banner.seal { background: #0f1b33; color: #e8f6ff; border: 1px solid rgba(127, 216, 255, 0.45); box-shadow: 0 0 24px -8px rgba(127, 216, 255, 0.6); line-height: 1.45; }
+.banner.seal b { color: #7fd8ff; }
+.hunt3d-prologue { position: absolute; inset: 0; z-index: 3; display: grid; place-items: end start; padding: clamp(12px, 3vw, 28px); background: linear-gradient(0deg, rgba(8, 12, 28, 0.75), rgba(8, 12, 28, 0.1) 60%); }
+.hunt3d-prologue .card {
+  max-width: 440px; background: rgba(12, 18, 36, 0.72); color: #e9eef8; border: 1px solid rgba(255, 255, 255, 0.14); padding: 18px 20px;
+  backdrop-filter: blur(16px) saturate(140%); -webkit-backdrop-filter: blur(16px) saturate(140%); animation: town-in 0.5s var(--spring);
+}
+.hunt3d-prologue .eyebrow { color: #7fd8ff; }
+.hunt3d-prologue h3 { margin: 8px 0 6px; color: #fff; font-size: 1.3rem; }
+.hunt3d-prologue p { margin: 0 0 14px; line-height: 1.55; color: rgba(233, 238, 248, 0.9); font-size: 0.95rem; }
+.hunt3d-prologue .row { display: flex; gap: 8px; justify-content: flex-end; }
+.hunt3d-prologue button.primary { background: linear-gradient(180deg, #ffd977, #f0b43c); color: #1a1405; border: 0; }
+.hunt3d-prologue button.ghost { background: transparent; color: rgba(233, 238, 248, 0.75); border: 1px solid rgba(255, 255, 255, 0.2); }
+.hunt3d-caption {
+  position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 2; padding: 10px 14px; border-radius: 12px; font: 500 12.5px/1.45 var(--body);
+  color: #2a2014; background: rgba(255, 246, 228, 0.86); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 10px 30px -14px rgba(0, 0, 0, 0.5);
+}

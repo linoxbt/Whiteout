@@ -11,7 +11,9 @@ import {
   type DirectionValue,
 } from '@whiteout/core';
 import { Backdrop, Clouds } from '../components/Backdrop';
-import { Legend, Mountain } from '../components/Mountain';
+import { Mountain } from '../components/Mountain';
+import { Board } from '../components/Board';
+import type { Say } from '../town3d/HuntTown';
 import { GateNotice, HuntTags, NotifyToggle, PrizeLadder, Weather } from '../components/Phase2';
 import { Mark } from '../components/Logo';
 import { WalletHelp } from '../components/WalletHelp';
@@ -293,6 +295,43 @@ function Play({ hunt, v }: { hunt: HuntModel; v: HuntView }) {
     (!me.pending || (!!v.queuedResolve && v.queuedResolve.x === me.pending.x && v.queuedResolve.y === me.pending.y));
 
   const move = useCallback((d: DirectionValue) => canStep && void hunt.step(d), [canStep, hunt]);
+
+  // Taps on the 3D town: a neighbouring lot is a step; a far door is a knock on its seal.
+  const [say, setSay] = useState<Say | null>(null);
+  const [knocks, setKnocks] = useState<{ held: number; last: [number, number] | null }>({ held: 0, last: null });
+  const sayId = useRef(0);
+  const knocking = useRef(false);
+  const speak = useCallback((x: number, y: number, title: string, text: string, tone: Say['tone'] = 'info') => setSay({ id: ++sayId.current, x, y, title, text, tone }), []);
+  const onTile = useCallback(
+    async (x: number, y: number) => {
+      const dx = x - me.x;
+      const dy = y - me.y;
+      if (!dx && !dy) return;
+      if (Math.abs(dx) + Math.abs(dy) === 1 && me.status === ExplorerStatus.ACTIVE) {
+        const d = dx === 1 ? Direction.EAST : dx === -1 ? Direction.WEST : dy === 1 ? Direction.NORTH : Direction.SOUTH;
+        if (hunt.drifted(me.x, me.y, d)) return speak(x, y, 'Gus, the plow driver', 'A drift blocks this lane until the blizzard passes.', 'warn');
+        if (!canStep) {
+          const wait = hunt.cooldownLeft();
+          return speak(x, y, 'Lofi', wait ? `Catching my breath: ${Math.ceil(wait / 1000)} s.` : 'One moment: the last step is still settling.', 'info');
+        }
+        move(d);
+        return;
+      }
+      if (v.tiles.has(`${x},${y}`) || v.trail.resolved.has(`${x},${y}`)) return speak(x, y, 'An open door', 'This lot has been opened already.', 'info');
+      if (knocking.current) return;
+      knocking.current = true;
+      speak(x, y, 'Lofi knocks', 'Asking the seal for its key…', 'seal');
+      const r = await hunt.knockSeal(x, y);
+      knocking.current = false;
+      if (r === 'held') {
+        speak(x, y, 'Elder Maren', 'The seal holds. Stand at its door.', 'seal');
+        setKnocks((k) => ({ held: k.held + 1, last: [x, y] }));
+      } else if (r === 'no-session') speak(x, y, 'Elder Maren', 'The seal holds. Every door opens only for whoever stands on its step.', 'seal');
+      else if (r === 'opened') speak(x, y, 'Something is wrong', 'This door opened from afar. Please report it to the host.', 'warn');
+      else speak(x, y, 'The fog is thick', 'The seal keepers did not answer. Try again in a moment.', 'warn');
+    },
+    [me.x, me.y, me.status, canStep, hunt, move, speak, v.tiles, v.trail],
+  );
   useEffect(() => {
     const keys: Record<string, DirectionValue> = {
       ArrowUp: Direction.NORTH, ArrowRight: Direction.EAST, ArrowDown: Direction.SOUTH, ArrowLeft: Direction.WEST,
@@ -320,7 +359,7 @@ function Play({ hunt, v }: { hunt: HuntModel; v: HuntView }) {
   return (
     <section className="play-layout">
       <div>
-        <Mountain
+        <Board
           trail={v.trail}
           me={me}
           address={hunt.address}
@@ -330,9 +369,12 @@ function Play({ hunt, v }: { hunt: HuntModel; v: HuntView }) {
           drifts={g.drifts}
           driftUntil={g.driftUntil}
           now={now}
+          game={g}
+          onTile={(x, y) => void onTile(x, y)}
+          prologue
+          say={say}
           label={description}
         />
-        <Legend />
         <p className="sr-only" aria-live="polite">{description}</p>
       </div>
 
@@ -421,6 +463,14 @@ function Play({ hunt, v }: { hunt: HuntModel; v: HuntView }) {
           </div>
         )}
         <PrizeLadder g={g} me={hunt.address} compact />
+        {knocks.last && (
+          <div className="banner seal" role="status">
+            <span>
+              <b>The seal held.</b> The Seal key servers refused the key to lot {knocks.last[0] + 1}·{knocks.last[1] + 1}: Lofi is not standing there.
+              Nobody can read ahead, not even the host.{knocks.held > 1 ? ` (${knocks.held} doors tried)` : ''}
+            </span>
+          </div>
+        )}
 
         {!frozen && !finder && (
           <div className="card" style={{ padding: 14 }}>
@@ -496,7 +546,7 @@ function Spectate({ v }: { v: HuntView }) {
   return (
     <section className="play-layout">
       <div>
-        <Mountain
+        <Board
           trail={v.trail}
           me={null}
           address={null}
@@ -505,9 +555,11 @@ function Spectate({ v }: { v: HuntView }) {
           claimed={v.game?.claimed}
           drifts={v.game?.drifts}
           driftUntil={v.game?.driftUntil}
+          now={Date.now()}
+          game={v.game}
+          spectator
           label="Public trail of the hunt"
         />
-        <Legend />
       </div>
       <aside className="side">
         {v.game && <Weather g={v.game} now={Date.now()} />}

@@ -426,7 +426,7 @@ export class TownRenderer {
       const { x, z } = v.root.position;
       const me = a === g.player;
       const head = a.driving ? 0.75 : 1.2;
-      this.place(this.label(`tag-${a.id}`, 't3-tag'), x, head + (me && !a.driving && a.rank === null ? 0.32 : 0.1), z, hide ? null : `<span style="--c:${a.color}">${me ? 'You' : a.name}</span>`);
+      this.place(this.label(`tag-${a.id}`, 't3-tag'), x, head + (me && !a.driving && a.rank === null ? 0.32 : 0.1), z, hide ? null : `<span style="--c:${a.color}">${me ? 'Lofi <em>you</em>' : a.name}</span>`);
       let status: string | null = null;
       if (g.frozen(a)) status = `<span class="t3-pill ice">❄ ${Math.ceil((a.frozenUntil - g.now) / 1000)}s</span>`;
       else if (a.searching) {

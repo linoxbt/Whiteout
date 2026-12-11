@@ -14,7 +14,7 @@ import {
   tileIndex,
   verifyThaw,
 } from '@whiteout/core';
-import { Legend, Mountain } from '../components/Mountain';
+import { Board } from '../components/Board';
 import { PrizeLadder } from '../components/Phase2';
 import { config, suiClient } from '../config';
 import { createSession, loadSession } from '../lib/session';
@@ -95,8 +95,7 @@ export function Thaw({ hunt, v }: { hunt: Hunt; v: HuntView }) {
   return (
     <section className="play-layout thaw">
       <div>
-        <Mountain trail={v.trail} me={me} address={hunt.address} tiles={v.tiles} revealing={null} thaw={map} relic={relic} relics={relics} claimed={g.claimed} label="The whole map after the thaw" />
-        <Legend />
+        <Board trail={v.trail} me={me} address={hunt.address} tiles={v.tiles} revealing={null} thaw={map} relic={relic} relics={relics} claimed={g.claimed} game={g} now={g.endsAt} spectator label="The whole map after the thaw" />
       </div>
       <aside className="side">
         <div className={`card result ${g.finder ? 'found' : ''}`}>

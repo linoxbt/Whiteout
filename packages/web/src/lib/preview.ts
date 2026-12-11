@@ -275,6 +275,11 @@ export function makePreview(state: string): Hunt {
       const m = h.view.me;
       return m && m.steps ? Math.max(0, m.lastStepMs + STEP_COOLDOWN_MS - Date.now()) : 0;
     },
+    // The preview has no key servers: it acts out the refusal a live hunt gets.
+    async knockSeal() {
+      await wait(500);
+      return 'held' as const;
+    },
     checkIntegrity: async () => {},
     grantSession: () => h.set({ sessionPrompt: false }),
     declineSession: () => h.set({ sessionPrompt: false }),

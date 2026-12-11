@@ -312,7 +312,7 @@ export class HuntRenderer {
     for (let i = 5; i < N; i += 31) {
       const x = i % GRID;
       const y = Math.floor(i / GRID);
-      chimneys.push({ id: i, group: null as never, windows: null as never, center: new THREE.Vector3(), top: 0, chimney: new THREE.Vector3(hx(x) + 0.28, HOUSE_H + 0.5, hz(y) - 0.12) });
+      chimneys.push({ id: i, group: null as never, windows: null as never, center: new THREE.Vector3(), top: 0, chimney: new THREE.Vector3(hx(x) + 0.28, HOUSE_H + 0.5, hz(y) - 0.12), bw: 0, bd: 0, face: 0 });
     }
     this.smoke = buildSmoke(chimneys);
     this.scene.add(this.smoke.mesh);

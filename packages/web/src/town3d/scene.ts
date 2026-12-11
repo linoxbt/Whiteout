@@ -23,7 +23,7 @@ export function webglAvailable() {
   }
 }
 
-const SKY_VERT = /* glsl */ `
+export const SKY_VERT = /* glsl */ `
   varying vec3 vDir;
   void main() {
     vDir = normalize(position);
@@ -31,7 +31,7 @@ const SKY_VERT = /* glsl */ `
     gl_Position = p.xyww;
   }
 `;
-const SKY_FRAG = /* glsl */ `
+export const SKY_FRAG = /* glsl */ `
   uniform vec3 uTop;
   uniform vec3 uMid;
   uniform vec3 uLow;
@@ -64,7 +64,7 @@ const SKY_FRAG = /* glsl */ `
 `;
 
 /** Sky and light keys from dusk (0) to night (1). */
-const DUSK = {
+export const DUSK = {
   top: new THREE.Color('#2b3a6b'),
   mid: new THREE.Color('#d98a6a'),
   low: new THREE.Color('#e9c7b0'),
@@ -73,7 +73,7 @@ const DUSK = {
   hemiGround: new THREE.Color('#f1ddd0'),
   fog: new THREE.Color('#d9b4a6'),
 };
-const NIGHT = {
+export const NIGHT = {
   top: new THREE.Color('#070c1f'),
   mid: new THREE.Color('#1c2a52'),
   low: new THREE.Color('#2f3f66'),
@@ -82,7 +82,7 @@ const NIGHT = {
   hemiGround: new THREE.Color('#5a6a8f'),
   fog: new THREE.Color('#25345c'),
 };
-const STORM = new THREE.Color('#c9d3df');
+export const STORM = new THREE.Color('#c9d3df');
 
 export type Pick = { kind: 'tile'; x: number; y: number } | null;
 

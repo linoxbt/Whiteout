@@ -3,6 +3,7 @@
  * a slow ambient score, crunchy footsteps, search rummaging, chimes for finds,
  * an ice crack for falls, villager chatter, a car engine and blizzard gusts.
  */
+import type { OpenEvent } from '../open/sim';
 import type { GameEvent } from '../town/sim';
 
 const MUTE_KEY = 'whiteout.town.muted';
@@ -20,6 +21,7 @@ export class TownAudio {
   private musicTimer = 0;
   private chord = 0;
   private lastStep = 0;
+  private lastHonk = 0;
   muted = localStorage.getItem(MUTE_KEY) === '1';
 
   /** Must be called from a user gesture (browsers block audio until then). */
@@ -305,6 +307,77 @@ export class TownAudio {
       e.osc.stop(now + 1.2);
       this.engine = null;
     }
+  }
+
+  /** Open-world sounds: horns, crashes, people knocked over, props, the Constable. */
+  world(evs: OpenEvent[], near: (x: number, z: number) => number) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    for (const e of evs) {
+      const vol = 'x' in e ? near(e.x, e.z) : 1;
+      if (vol <= 0.02) continue;
+      switch (e.type) {
+        case 'honk':
+          if (now - this.lastHonk < 0.5) break;
+          this.lastHonk = now;
+          this.tone(now, 58, 0.32, 0.07 * vol, 'square');
+          this.tone(now, 62, 0.32, 0.05 * vol, 'square');
+          break;
+        case 'crash': {
+          const k = Math.min(1, e.speed / 14) * vol;
+          if (k < 0.08) break;
+          if (e.with === 'bank' || e.with === 'tree') this.burst(now, 0.35, 'lowpass', 500, 0.5 * k);
+          else {
+            this.burst(now, 0.25 + k * 0.3, 'lowpass', 900, 0.7 * k);
+            this.burst(now, 0.12, 'highpass', 3000, 0.25 * k);
+            if (k > 0.4) for (let i = 0; i < 4; i++) this.tone(now + 0.04 + i * 0.03, 90 + Math.floor(Math.random() * 8), 0.25, 0.02 * k, 'triangle');
+          }
+          break;
+        }
+        case 'knockdown':
+          this.burst(now, 0.18, 'lowpass', 700, 0.45 * vol);
+          this.burst(now + 0.05, 0.35, 'bandpass', 1800, 0.25 * vol, 0.8);
+          break;
+        case 'prop':
+          if (e.kind === 'snowman') this.burst(now, 0.5, 'bandpass', 1600, 0.5 * vol, 0.6);
+          else if (e.kind === 'lamp' || e.kind === 'hydrant' || e.kind === 'sign') {
+            this.tone(now, 79, 0.5, 0.05 * vol, 'triangle', 74);
+            this.burst(now, 0.2, 'highpass', 2500, 0.3 * vol);
+          } else this.burst(now, 0.15, 'bandpass', 1100, 0.3 * vol);
+          break;
+        case 'land':
+          this.burst(now, 0.08, 'bandpass', 1500, 0.3 * vol, 0.9);
+          break;
+        case 'enter':
+          this.burst(now, 0.1, 'lowpass', 400, 0.4);
+          this.burst(now + 0.25, 0.08, 'lowpass', 300, 0.35);
+          break;
+        case 'exit':
+          this.burst(now, 0.1, 'lowpass', 400, 0.35);
+          break;
+        case 'heat':
+          if (e.level > 0) [76, 72, 76, 72].forEach((n, i) => this.tone(now + i * 0.22, n, 0.2, 0.03, 'sawtooth'));
+          break;
+        case 'caught':
+          [64, 60, 55].forEach((n, i) => this.tone(now + i * 0.18, n, 0.35, 0.05, 'triangle'));
+          break;
+        case 'gate':
+          this.tone(now, 67, 0.12, 0.03, 'triangle');
+          break;
+      }
+    }
+  }
+
+  /** Engine pitch follows the car's speed and throttle. */
+  engineSpeed(speed: number, throttle: number) {
+    const ctx = this.ctx;
+    if (!ctx || !this.engine) return;
+    const now = ctx.currentTime;
+    const gear = speed % 8;
+    this.engine.osc.frequency.setTargetAtTime(48 + gear * 7 + speed * 1.6 + Math.max(0, throttle) * 10, now, 0.08);
+    this.engine.filter.frequency.setTargetAtTime(220 + speed * 18 + Math.max(0, throttle) * 200, now, 0.1);
+    this.engine.gain.gain.setTargetAtTime(0.05 + Math.max(0, throttle) * 0.05, now, 0.1);
   }
 
   dispose() {

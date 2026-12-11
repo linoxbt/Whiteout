@@ -16,26 +16,22 @@ const run = (w: OpenWorld, secs: number, input: Input = NO_INPUT, each?: () => v
 const go = (mx: number, mz: number, extra: Partial<Input> = {}): Input => ({ ...NO_INPUT, mx, mz, ...extra });
 
 describe('open world: walking', () => {
-  it('walls stop Lofi; the door lets Lofi in', () => {
+  it('houses are solid from every side, and the door step is outside', () => {
     for (const seed of SEEDS) {
       const w = quiet(seed);
       const s = w.shapes.find((b) => w.town.buildings[b.id]!.kind === 'house')!;
       const d = doorPoint(s);
-      // Walk at the wall from the side opposite the door: never get inside.
-      const back = (s.doorSide + 2) % 4;
-      const n = [
+      expect(insideShape(s, d.outX, d.outZ)).toBe(false);
+      for (const n of [
         [0, -1],
         [1, 0],
         [0, 1],
         [-1, 0],
-      ][back]!;
-      w.teleport(s.x + n[0]! * (s.hx + 1.2), s.z + n[1]! * (s.hz + 1.2));
-      run(w, 3, go(-n[0]!, -n[1]!));
-      expect(insideShape(s, w.player.x, w.player.z)).toBe(false);
-      // Through the door: inside.
-      w.teleport(d.outX, d.outZ);
-      run(w, 1.2, go(-d.nx, -d.nz));
-      expect(insideShape(s, w.player.x, w.player.z)).toBe(true);
+      ]) {
+        w.teleport(s.x + n[0]! * (s.hx + 1.2), s.z + n[1]! * (s.hz + 1.2));
+        run(w, 2.5, go(-n[0]!, -n[1]!, { sprint: true }));
+        expect(insideShape(s, w.player.x, w.player.z)).toBe(false);
+      }
     }
   });
 

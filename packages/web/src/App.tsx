@@ -13,6 +13,17 @@ const Verify = lazy(() => import('./screens/Verify').then((m) => ({ default: m.V
 const History = lazy(() => import('./screens/History').then((m) => ({ default: m.History })));
 const Host = lazy(() => import('./screens/Host').then((m) => ({ default: m.Host })));
 const Town = lazy(() => import('./screens/Town').then((m) => ({ default: m.Town })));
+const OpenTown = lazy(() => import('./screens/OpenTown').then((m) => ({ default: m.OpenTown })));
+
+/** The open world needs WebGL; without it the town falls back to the flat map. */
+const hasWebgl = (() => {
+  try {
+    const c = document.createElement('canvas');
+    return !!(c.getContext('webgl2') || c.getContext('webgl'));
+  } catch {
+    return false;
+  }
+})();
 
 /** Landing sections (scroll) and pages (routes). */
 const NAV: Array<[string, string]> = [
@@ -58,7 +69,7 @@ export function App() {
   } else if (section === 'history') {
     page = <History />;
   } else if (section === 'town') {
-    page = <Town seed={route[1]} />;
+    page = hasWebgl && route[1] !== 'flat' ? <OpenTown seed={route[1]} /> : <Town seed={route[1] === 'flat' ? route[2] : route[1]} />;
   } else if (section === 'host') {
     page = <Host gameId={route[1]} />;
   } else {

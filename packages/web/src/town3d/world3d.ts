@@ -29,6 +29,17 @@ export interface BuildingView {
   center: THREE.Vector3;
   top: number;
   chimney: THREE.Vector3 | null;
+  /** Body width (along the door wall) and depth in tile units, and the turn toward the door. */
+  bw: number;
+  bd: number;
+  face: number;
+}
+
+export interface WorldOptions {
+  /** Street lamps (the open world places its own, knockable ones). */
+  lamps?: boolean;
+  /** Put each door right in front of its door tile. */
+  alignDoors?: boolean;
 }
 
 export interface WorldView {
@@ -116,7 +127,7 @@ function mountainGeometry(r: number, h: number, seed: number) {
   return g;
 }
 
-export function buildWorld(town: Town, quality: 'high' | 'low'): WorldView {
+export function buildWorld(town: Town, quality: 'high' | 'low', opts: WorldOptions = {}): WorldView {
   disposables.length = 0;
   const root = new THREE.Group();
   const r = rng(town.seed ^ 0xa11ce);
@@ -238,7 +249,7 @@ export function buildWorld(town: Town, quality: 'high' | 'low'): WorldView {
   const views: BuildingView[] = [];
   const pickables: THREE.Object3D[] = [];
   for (const b of town.buildings) {
-    const v = buildBuilding(b, r, { wallMat, roofMat, windowLit, snowMat, trimMat, doorMat, brick, lampBulb, track });
+    const v = buildBuilding(b, r, { wallMat, roofMat, windowLit, snowMat, trimMat, doorMat, brick, lampBulb, track, alignDoors: !!opts.alignDoors });
     root.add(v.group);
     views.push(v);
     v.group.traverse((o) => {
@@ -288,7 +299,7 @@ export function buildWorld(town: Town, quality: 'high' | 'low'): WorldView {
   });
   poles.castShadow = true;
   lampGlows.renderOrder = 2;
-  root.add(poles, lampLights, lampGlows);
+  if (opts.lamps !== false) root.add(poles, lampLights, lampGlows);
 
   // --- Pines: the town's forest tiles, and woods all around ------------------------------
   const pines: THREE.Matrix4[] = [];
@@ -360,6 +371,7 @@ interface Kit {
   doorMat: THREE.Material;
   brick: THREE.Material;
   lampBulb: THREE.Material;
+  alignDoors: boolean;
   track<T extends { dispose(): void }>(x: T): T;
 }
 
@@ -453,6 +465,12 @@ function buildBuilding(b: Building, r: ReturnType<typeof rng>, k: Kit): Building
   gables.castShadow = true;
   group.add(roofMesh, snowMesh, gables);
 
+  let doorX = shop ? 0 : -0.3 * bw * 0.62;
+  if (k.alignDoors) {
+    // The door tile's centre, turned into the building's own frame.
+    const lx = dx * Math.cos(face) - dz * Math.sin(face);
+    doorX = Math.max(-bw / 2 + 0.25, Math.min(bw / 2 - 0.25, lx));
+  }
   // Windows on every side, door at the front (+z).
   const winParts: THREE.BufferGeometry[] = [];
   const rows = two ? [0.42, 0.92] : shop ? [0.5] : [0.45];
@@ -469,7 +487,7 @@ function buildBuilding(b: Building, r: ReturnType<typeof rng>, k: Kit): Building
     const slots = faceW > 1.3 ? [-0.36, 0.36] : [-0.3, 0.3];
     for (const y of rows)
       for (const s of slots) {
-        if (si === 0 && y === rows[0] && !shop && Math.abs(s) < 0.4 && s < 0) continue; // the door goes here
+        if (si === 0 && y === rows[0] && Math.abs(s * faceW * 0.62 - doorX) < (wwin + 0.26) / 2 + 0.02) continue; // the door goes here
         const p = new THREE.PlaneGeometry(wwin, hwin);
         p.rotateY(ry);
         const off = s * faceW * 0.62;
@@ -481,7 +499,6 @@ function buildBuilding(b: Building, r: ReturnType<typeof rng>, k: Kit): Building
   group.add(windows);
 
   // Door with a porch light and a little canopy.
-  const doorX = shop ? 0 : -0.3 * bw * 0.62;
   const door = new THREE.Mesh(k.track(new THREE.PlaneGeometry(0.26, 0.46).translate(doorX, 0.35, bd / 2 + 0.008)), b.kind === 'garage' ? k.trimMat : k.doorMat);
   group.add(door);
   const canopy = new THREE.Mesh(k.track(new THREE.BoxGeometry(0.42, 0.04, 0.22).translate(doorX, 0.66, bd / 2 + 0.1)), k.snowMat);
@@ -561,5 +578,5 @@ function buildBuilding(b: Building, r: ReturnType<typeof rng>, k: Kit): Building
 
   group.updateMatrixWorld(true);
   const chimneyWorld = chimney ? chimney.clone().applyMatrix4(group.matrixWorld) : null;
-  return { id: b.id, group, windows, center: new THREE.Vector3(cx, 0, cz), top: wh + rise + 0.2, chimney: chimneyWorld };
+  return { id: b.id, group, windows, center: new THREE.Vector3(cx, 0, cz), top: wh + rise + 0.2, chimney: chimneyWorld, bw, bd, face };
 }

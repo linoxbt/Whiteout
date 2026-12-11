@@ -65,6 +65,8 @@ export interface Actor extends Mover {
   goal?: { building: number; arrive: 'search' } | null;
   skill?: number;
   restUntil?: number;
+  /** Held in place by something outside the rules (knocked over by a car). */
+  heldUntil?: number;
 }
 
 export interface Villager extends Mover {
@@ -147,6 +149,11 @@ export class TownGame {
   events: GameEvent[] = [];
   over = false;
   heldDir: number | null = null;
+  /**
+   * Set by the open world: it moves the player, the villagers and the traffic
+   * itself, and tells the rules about each lot the player steps onto.
+   */
+  external = false;
   /** Called on arrival of a tap-to-walk path: search or talk there. */
   private onArrive: (() => void) | null = null;
   private r: ReturnType<typeof rng>;
@@ -187,7 +194,7 @@ export class TownGame {
         prev: -1,
       });
     }
-    this.say('The town is snowed in. Three relics are hidden in its houses. Search, ask around, and get there first.', 'info');
+    this.say('The Whiteout has buried Hollowmere. The elders hid three Embers in its houses. Search, ask around, and get there first.', 'info');
   }
 
   private actor(id: string, name: string, color: string, bot: boolean, at: { x: number; y: number }): Actor {
@@ -424,15 +431,17 @@ export class TownGame {
     // Held keys keep the player walking.
     if (this.heldDir !== null && !this.player.path.length && this.player.prog === 0) this.step(this.heldDir);
     for (const a of [this.player, ...this.bots]) this.updateActor(a, dt);
-    for (const v of this.villagers) this.updateVillager(v, dt);
-    for (const c of this.cars) this.updateCar(c, dt);
+    if (!this.external) {
+      for (const v of this.villagers) this.updateVillager(v, dt);
+      for (const c of this.cars) this.updateCar(c, dt);
+    }
     if (this.glow && this.now > this.glow.until) this.glow = null;
     if (this.quadrant && this.now > this.quadrant.until) this.quadrant = null;
     if (this.bubble && this.now > this.bubble.until) this.bubble = null;
     if (this.relics.length >= 3 || this.now >= HUNT_MS) {
       this.over = true;
       this.emit({ type: 'over' });
-      this.say(this.relics.length >= 3 ? 'All three relics are found. The hunt is over.' : 'Time is up. The hunt is over.', 'info');
+      this.say(this.relics.length >= 3 ? 'All three Embers are found. The night is over.' : 'The last lamp is out. The night is over.', 'info');
     }
   }
 
@@ -481,7 +490,7 @@ export class TownGame {
   }
 
   private updateActor(a: Actor, dt: number) {
-    if (this.frozen(a) || a.rank !== null) return;
+    if (this.frozen(a) || a.rank !== null || this.now < (a.heldUntil ?? 0)) return;
     if (a.searching) {
       if (this.now >= a.searching.until) this.finishSearch(a, a.searching.building);
       return;
@@ -495,22 +504,8 @@ export class TownGame {
     }
     const entered = this.advance(a, dt);
     if (entered) {
-      const i = idx(entered.x, entered.y);
       this.emit({ type: 'step', actor: a.id, x: entered.x, y: entered.y, driving: a.driving });
-      if (this.town.secret.hazards.has(i)) {
-        const ice = this.town.tiles[i] === Tile.ICE;
-        this.publicHazards.add(i);
-        a.path = [];
-        this.emit({ type: 'freeze', actor: a.id, x: entered.x, y: entered.y, ice, saved: a.warm });
-        if (a.warm) {
-          a.warm = false;
-          this.say(`${a.bot ? a.name : 'You'} ${ice ? 'cracked through thin ice' : 'sank into a deep drift'}, but the cocoa kept ${a.bot ? 'them' : 'you'} warm.`, 'freeze');
-        } else {
-          a.frozenUntil = this.now + FREEZE_MS;
-          a.freezes++;
-          this.say(`${a.bot ? a.name : 'You'} ${ice ? 'fell through thin ice' : 'sank into a deep drift'} and froze for ${FREEZE_MS / 1000} s!`, 'freeze');
-        }
-      }
+      this.enterTile(a, entered.x, entered.y);
       if (!a.path.length) {
         if (a.driving) this.stopDriving(a);
         if (!a.bot && this.onArrive) {
@@ -521,6 +516,47 @@ export class TownGame {
       }
     }
     if (a.bot && !a.path.length && a.prog === 0 && !this.over) this.think(a);
+  }
+
+  /** An actor has just stepped onto a lot: thin ice and deep drifts freeze them. Returns true on a fall. */
+  enterTile(a: Actor, x: number, y: number): boolean {
+    a.x = x;
+    a.y = y;
+    const i = idx(x, y);
+    if (!this.town.secret.hazards.has(i) || this.frozen(a)) return false;
+    const ice = this.town.tiles[i] === Tile.ICE;
+    this.publicHazards.add(i);
+    a.path = [];
+    this.emit({ type: 'freeze', actor: a.id, x, y, ice, saved: a.warm });
+    if (a.warm) {
+      a.warm = false;
+      this.say(`${a.bot ? a.name : 'You'} ${ice ? 'cracked through thin ice' : 'sank into a deep drift'}, but the cocoa kept ${a.bot ? 'them' : 'you'} warm.`, 'freeze');
+    } else {
+      a.frozenUntil = this.now + FREEZE_MS;
+      a.freezes++;
+      this.say(`${a.bot ? a.name : 'You'} ${ice ? 'fell through thin ice' : 'sank into a deep drift'} and froze for ${FREEZE_MS / 1000} s!`, 'freeze');
+    }
+    return true;
+  }
+
+  /** Ask a villager what they know (the open world checks you are close enough). */
+  talkTo(v: Villager) {
+    this.talk(v, this.player);
+  }
+
+  /** Search a building from its door (the open world checks Lofi is at the door). */
+  searchFromDoor(b: Building) {
+    const p = this.player;
+    if (this.over || this.frozen(p) || p.searching || p.rank !== null) return false;
+    if (!this.canSearch(p, b)) {
+      this.say(b.kind === 'house' ? `The ${b.name} has already been searched.` : `You already visited the ${b.name}.`, 'info');
+      return false;
+    }
+    p.x = b.door.x;
+    p.y = b.door.y;
+    p.searching = { building: b.id, until: this.now + SEARCH_MS };
+    this.emit({ type: 'search', actor: p.id, building: b.id });
+    return true;
   }
 
   private stopDriving(a: Actor) {
@@ -546,6 +582,11 @@ export class TownGame {
       return this.say(`${who} picked up a flashlight at the ${b.name}.`, 'item');
     }
     if (b.kind === 'garage') {
+      if (this.external && !a.bot) {
+        if (a.keys) return this.say('The mechanic waves you off: you already have keys.', 'info');
+        a.keys = true;
+        return this.say(`The mechanic at ${b.name} lends you a spare key. Parked cars open for you now.`, 'item');
+      }
       if (!a.keys) return a.bot ? undefined : this.say('The garage has fuel, but you need car keys first.', 'info');
       a.fuel = 3;
       return this.say(`${who} filled the tank: 3 drives.`, 'item');
@@ -558,11 +599,11 @@ export class TownGame {
       this.relics.push({ rank, by: a.name, building: id });
       a.rank = rank;
       const prize = (POT * SHARES[rank - 1]!).toFixed(2);
-      this.say(`${a.bot ? a.name : 'You'} found relic #${rank} in the ${b.name}! (${prize} SUI)`, 'relic');
+      this.say(`${a.bot ? a.name : 'You'} found Ember #${rank} in the ${b.name}! (${prize} SUI)`, 'relic');
     } else if (content === 'keys') {
       a.keys = true;
       a.fuel = Math.max(a.fuel, 3);
-      this.say(`${who} found car keys in the ${b.name}${a.bot ? '' : '. Stand on a road and tap where to drive'}.`, a.bot ? 'rival' : 'item');
+      this.say(`${who} found car keys in the ${b.name}${a.bot ? '' : this.external ? '. Parked cars open for you now' : '. Stand on a road and tap where to drive'}.`, a.bot ? 'rival' : 'item');
     } else if (content === 'flashlight') {
       a.flashlights++;
       this.say(`${who} found a flashlight in the ${b.name}.`, a.bot ? 'rival' : 'item');

@@ -26,7 +26,7 @@ export interface PropSpec {
   yaw: number;
 }
 
-/** A building's walls: an axis-aligned body with a door gap on one side. */
+/** A building's walls: an axis-aligned body; doorW > 0 leaves a gap (houses are solid: Lofi searches from the door). */
 export interface BuildingShape {
   id: number;
   x: number;
@@ -40,7 +40,6 @@ export interface BuildingShape {
   doorW: number;
 }
 
-const DOOR_W = 1.7;
 const WALL = 0.3;
 
 /** The side of a building its door tile is on, and the door tile's centre along that side. */
@@ -59,7 +58,7 @@ export function defaultShape(b: Building): BuildingShape {
   const half = (shop ? 0.82 : 0.7) * T;
   const depth = (shop ? 0.72 : 0.62) * T;
   const ns = side === 0 || side === 2;
-  return { id: b.id, x: cx, z: cz, hx: ns ? half : depth, hz: ns ? depth : half, doorSide: side, doorAt: along, doorW: DOOR_W };
+  return { id: b.id, x: cx, z: cz, hx: ns ? half : depth, hz: ns ? depth : half, doorSide: side, doorAt: along, doorW: 0 };
 }
 
 /** The four walls of a building as thin boxes, leaving a door gap. */

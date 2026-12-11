@@ -240,6 +240,12 @@ export class HuntRenderer {
   /** The prologue: the camera circles high over Hollowmere until the player begins. */
   intro = false;
   onFootstep: (() => void) | null = null;
+  /** On foot in the live hunt: Lofi's position comes from the walker, and the camera chases. */
+  free: { x: number; z: number; y: number; yaw: number } | null = null;
+  camYaw = Math.PI;
+  pitch = 0.46;
+  private stepRings: THREE.Mesh[] = [];
+  private stepLots: Array<[number, number]> = [];
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -931,6 +937,37 @@ export class HuntRenderer {
     this.camera.updateProjectionMatrix();
   }
 
+  /** Turn the chase camera (a drag on the view). */
+  lookBy(dx: number, dy: number) {
+    this.camYaw -= dx * 0.006;
+    this.pitch = THREE.MathUtils.clamp(this.pitch + dy * 0.004, 0.12, 1.25);
+  }
+
+  /** Lots Lofi may step onto now: a soft ring on each doorstep. */
+  setSteps(lots: Array<[number, number]>) {
+    this.stepLots = lots;
+  }
+
+  private paintSteps(t: number) {
+    const show = this.free && !this.intro && !this.state?.thaw ? this.stepLots : [];
+    while (this.stepRings.length < show.length) {
+      const ring = new THREE.Mesh(
+        this.geo('stepRing', () => new THREE.RingGeometry(0.2, 0.3, 40).rotateX(-Math.PI / 2)),
+        this.mat('stepRing', () => new THREE.MeshBasicMaterial({ color: '#7fd8ff', transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })),
+      );
+      ring.renderOrder = 4;
+      this.scene.add(ring);
+      this.stepRings.push(ring);
+    }
+    this.stepRings.forEach((r, i) => {
+      const lot = show[i];
+      r.visible = !!lot;
+      if (!lot) return;
+      r.position.set(sx(lot[0]), 0.03, sz(lot[1]));
+      r.scale.setScalar(1 + Math.sin(t / 260 + i) * 0.12);
+    });
+  }
+
   zoomBy(f: number) {
     this.zoom = THREE.MathUtils.clamp(this.zoom * f, 7, 80);
   }
@@ -984,6 +1021,17 @@ export class HuntRenderer {
     let mePos: { x: number; y: number } | null = null;
     for (const [id, y] of this.yetis) {
       const e = s.trail.explorers.get(id);
+      // On foot the camera is close: yetis to cottage scale.
+      y.view.root.scale.setScalar(this.free ? (y.me ? 0.92 : 0.86) : y.me ? 1.3 : 1.15);
+      if (y.me && this.free) {
+        const f = this.free;
+        const still = y.view.speed < 0.3;
+        poseYeti(y.view, f.x, f.z, f.yaw, { frozen: !!e?.frozen, searching: still && !!s.revealing, celebrate: !!e?.finder && still, driving: null }, dt, t);
+        y.view.root.position.y = f.y;
+        if (f.y < 0.02) this.footprints(id, y.view, true);
+        mePos = { x: 0, y: 0 };
+        continue;
+      }
       const p = this.glidePos(y.glide, now);
       const walking = !p.done;
       const frozen = !!e?.frozen && !walking;
@@ -993,6 +1041,7 @@ export class HuntRenderer {
       this.footprints(id, y.view, y.me);
       if (y.me) mePos = p;
     }
+    this.paintSteps(t);
 
     // Camera: follow Lofi. Spectators follow the pack; the Thaw sweeps north with the dawn.
     const wide = this.spectator || !mePos;
@@ -1022,12 +1071,24 @@ export class HuntRenderer {
       want = n ? c.multiplyScalar(1 / n) : new THREE.Vector3(0, 0, 8);
       zoom = Math.max(this.zoom, 30);
       tiltDeg = 46;
-    } else want = new THREE.Vector3(sx(mePos!.x), 0, sz(mePos!.y));
-    this.target.lerp(want, 1 - Math.exp(-dt / (s.thaw ? 500 : 220)));
-    const tilt = THREE.MathUtils.degToRad(tiltDeg);
-    const cam = new THREE.Vector3(this.target.x, Math.sin(tilt) * zoom, this.target.z + Math.cos(tilt) * zoom);
-    this.camera.position.lerp(cam, 1 - Math.exp(-dt / 160));
-    this.camera.lookAt(this.target.x, 0.3, this.target.z);
+    } else if (this.free) want = new THREE.Vector3(this.free.x, 0, this.free.z);
+    else want = new THREE.Vector3(sx(mePos!.x), 0, sz(mePos!.y));
+    const chase = !!this.free && !this.intro && !s.thaw && !wide;
+    this.target.lerp(want, 1 - Math.exp(-dt / (s.thaw ? 500 : chase ? 60 : 220)));
+    if (chase) {
+      // Behind Lofi's shoulder, turned with a drag; zoom pulls back.
+      const d = THREE.MathUtils.clamp(this.zoom * 0.42, 2.6, 22);
+      const fx = Math.sin(this.camYaw);
+      const fz = Math.cos(this.camYaw);
+      const cam = new THREE.Vector3(this.target.x - fx * d * Math.cos(this.pitch), 0.7 + d * Math.sin(this.pitch), this.target.z - fz * d * Math.cos(this.pitch));
+      this.camera.position.lerp(cam, 1 - Math.exp(-dt / 70));
+      this.camera.lookAt(this.target.x + fx * 0.6, 0.62, this.target.z + fz * 0.6);
+    } else {
+      const tilt = THREE.MathUtils.degToRad(tiltDeg);
+      const cam = new THREE.Vector3(this.target.x, Math.sin(tilt) * zoom, this.target.z + Math.cos(tilt) * zoom);
+      this.camera.position.lerp(cam, 1 - Math.exp(-dt / 160));
+      this.camera.lookAt(this.target.x, 0.3, this.target.z);
+    }
     this.sky.position.copy(this.camera.position);
     this.sun.target.position.copy(this.target);
     const sunDir = (this.sky.material as THREE.ShaderMaterial).uniforms.uSunDir!.value as THREE.Vector3;

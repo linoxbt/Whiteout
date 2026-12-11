@@ -979,6 +979,16 @@ button.link-button::before { display: none; }
 .hunt3d-key i.ice { background: #27486b; border: 1px solid #9ec4e6; }
 .hunt3d-key i.ember { background: radial-gradient(circle, #fff3c4, #ffb340 60%, #d9781e); box-shadow: 0 0 8px #ffb340; }
 @media (max-width: 520px) { .hunt3d-key span:nth-child(n + 3) { display: none; } }
+.hunt3d-walk {
+  position: absolute; left: 10px; top: 10px; z-index: 2; display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; border-radius: 10px;
+  max-width: calc(100% - 158px); background: rgba(12, 18, 36, 0.66); color: #fff; font: 600 12px/1.3 var(--body);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); pointer-events: none;
+}
+.hunt3d-walk b { font-weight: 700; }
+.hunt3d-walk span { color: rgba(233, 238, 248, 0.72); font-size: 11px; }
+.hunt3d-walk kbd { font: 700 10px/1 var(--body); padding: 2px 5px; border-radius: 4px; background: rgba(255, 255, 255, 0.14); }
+.hunt3d .ot-stick { height: 60%; }
+.hunt3d-btns { bottom: 18px; }
 .t3-cluewrap { pointer-events: none; }
 .t3-clue {
   display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px 3px 4px; border-radius: 999px; font: 700 11px/1 var(--body); color: #fff;

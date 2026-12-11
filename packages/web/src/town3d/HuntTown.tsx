@@ -4,11 +4,12 @@
  * speech bubble for door knocks. Loaded lazily so the 2D screens stay light.
  */
 import { useEffect, useRef, useState } from 'react';
-import { TileKind, type GameState } from '@whiteout/core';
+import { ExplorerStatus, TileKind, type GameState } from '@whiteout/core';
 import type { MountainProps } from '../components/Mountain';
 import type { GameEvent } from '../town/sim';
 import { TownAudio } from './audio';
 import { HuntRenderer } from './hunt3d';
+import { LiveWalker, STILL, stepX, stepZ, type WalkInput } from '../open/live';
 
 export interface Say {
   id: number;
@@ -27,7 +28,14 @@ export interface HuntTownProps extends MountainProps {
   spectator?: boolean;
   /** Show the story prologue (once per device) before the player starts. */
   prologue?: boolean;
+  /** Neighbouring lots Lofi may step onto right now (empty while a step settles or Lofi rests). */
+  steps?: Array<[number, number]>;
+  /** Milliseconds until Lofi may step again. */
+  cooldown?: number;
 }
+
+const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'Space']);
+const sameLot = (a: { x: number; y: number } | null | undefined, x: number, y: number) => !!a && a.x === x && a.y === y;
 
 const PROLOGUE_KEY = 'whiteout.prologue.seen';
 const PAGES: Array<{ title: string; text: string }> = [
@@ -57,6 +65,31 @@ export default function HuntTown(p: HuntTownProps) {
   const prev = useRef<{ tiles: number; finders: number; storm: boolean; me: string } | null>(null);
   const [page, setPage] = useState<number | null>(() => (p.prologue && !localStorage.getItem(PROLOGUE_KEY) ? 0 : null));
 
+  // On foot: the walker, and what the chain allows it right now.
+  const onFoot = !!p.onTile && !!p.me && !p.spectator && !p.thaw;
+  const walker = useRef<LiveWalker | null>(null);
+  const live = useRef({ onFoot, me: p.me ? { x: p.me.x, y: p.me.y } : null, active: p.me?.status === ExplorerStatus.ACTIVE, steps: p.steps ?? [], intro: page !== null });
+  live.current = { onFoot, me: p.me ? { x: p.me.x, y: p.me.y } : null, active: p.me?.status === ExplorerStatus.ACTIVE, steps: p.steps ?? [], intro: page !== null };
+  /** The lot Lofi walked onto and asked the chain for, and when. */
+  const pending = useRef<{ x: number; y: number; at: number } | null>(null);
+  /** A lot Lofi may still stand on while walking back or across (a refused step, a tapped lot). */
+  const extra = useRef<{ x: number; y: number } | null>(null);
+  const keys = useRef(new Set<string>());
+  const jumpOnce = useRef(false);
+  const joy = useRef({ id: -1, ox: 0, oy: 0, x: 0, y: 0 });
+  const touchBtn = useRef({ sprint: false });
+  const stick = useRef<HTMLDivElement>(null);
+  const [hint, setHint] = useState<string | null>(null);
+  const hintTimer = useRef(0);
+  const flash = (text: string) => {
+    setHint(text);
+    clearTimeout(hintTimer.current);
+    hintTimer.current = window.setTimeout(() => setHint(null), 2200);
+  };
+  const flashRef = useRef(flash);
+  flashRef.current = flash;
+  const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+
   useEffect(() => {
     const c = canvas.current!;
     const view = new HuntRenderer(c, overlay.current!);
@@ -66,11 +99,70 @@ export default function HuntTown(p: HuntTownProps) {
     view.onFootstep = () => a.footstep('snow');
     let raf = 0;
     let last = performance.now();
+    const readInput = (): WalkInput => {
+      const k = keys.current;
+      let f = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
+      let x = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
+      if (joy.current.id >= 0) {
+        f = -joy.current.y;
+        x = joy.current.x;
+      }
+      const fx = Math.sin(view.camYaw);
+      const fz = Math.cos(view.camYaw);
+      const jump = jumpOnce.current;
+      jumpOnce.current = false;
+      const sprint = k.has('ShiftLeft') || k.has('ShiftRight') || touchBtn.current.sprint || (joy.current.id >= 0 && Math.hypot(joy.current.x, joy.current.y) > 0.92);
+      // Right of the camera's forward (fx, fz) is (-fz, fx).
+      return { mx: fx * f - fz * x, mz: fz * f + fx * x, sprint, jump };
+    };
+    const walk = (dt: number) => {
+      const L = live.current;
+      if (!L.onFoot || !L.me) {
+        walker.current = null;
+        view.free = null;
+        return;
+      }
+      let w = walker.current;
+      if (!w) {
+        w = walker.current = new LiveWalker(L.me.x, L.me.y);
+        view.camYaw = Math.PI;
+      }
+      const pend = pending.current;
+      w.gate = (x, y) => sameLot(L.me, x, y) || sameLot(pend, x, y) || sameLot(extra.current, x, y) || (!pend && L.active && L.steps.some(([sx, sy]) => sx === x && sy === y));
+      const input = L.intro || !L.active ? STILL : readInput();
+      // Small steps, so a slow frame walks as far as a fast one.
+      const n = Math.max(1, Math.ceil(dt / 33));
+      const evs = [];
+      for (let i = 0; i < n; i++) evs.push(...w.step(dt / 1000 / n, i ? { ...input, jump: false } : input));
+      for (const e of evs) {
+        if (e.type === 'lot') {
+          if (sameLot(L.me, e.x, e.y) || pend) continue;
+          if (L.steps.some(([sx, sy]) => sx === e.x && sy === e.y)) {
+            pending.current = { x: e.x, y: e.y, at: performance.now() };
+            extra.current = null;
+            onTile.current?.(e.x, e.y);
+          }
+        } else if (e.type === 'gate') {
+          flashRef.current(pend ? 'The chain is settling your step…' : !L.active ? 'Your night is over: watch the others.' : 'Catching my breath: wait for the glowing lots.');
+        } else if (e.type === 'arrive') extra.current = null;
+      }
+      // A step that did not happen: once Lofi may step again from the old lot, walk back.
+      if (pend && !sameLot(L.me, pend.x, pend.y) && L.steps.length && performance.now() - pend.at > 2500) {
+        pending.current = null;
+        extra.current = { x: pend.x, y: pend.y };
+        w.auto = { x: stepX(L.me.x), z: stepZ(L.me.y) };
+        flashRef.current('The step did not go through: try again.');
+      }
+      view.free = { x: w.x, z: w.z, y: w.y, yaw: w.yaw };
+      if (import.meta.env.DEV) (window as unknown as { __walk: unknown }).__walk = { w, pending: pending.current, extra: extra.current, L };
+    };
     const loop = (t: number) => {
-      const dt = Math.min(100, t - last);
+      const raw = t - last;
+      const dt = Math.min(100, raw);
       last = t;
       const box = wrap.current;
       if (box) view.resize(Math.max(1, box.clientWidth), Math.max(1, box.clientHeight));
+      walk(Math.min(250, raw));
       view.render(dt, t);
       raf = requestAnimationFrame(loop);
     };
@@ -91,8 +183,12 @@ export default function HuntTown(p: HuntTownProps) {
       }
     };
     const pm = (e: PointerEvent) => {
-      if (!pts.has(e.pointerId)) return;
+      const was = pts.get(e.pointerId);
+      if (!was) return;
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size === 1 && live.current.onFoot && (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8)) {
+        view.lookBy((e.clientX - was.x) * (coarse ? 1.4 : 1), e.clientY - was.y);
+      }
       if (pts.size === 2 && pinch) {
         const [p1, p2] = [...pts.values()];
         const d = Math.hypot(p1!.x - p2!.x, p1!.y - p2!.y);
@@ -187,6 +283,105 @@ export default function HuntTown(p: HuntTownProps) {
     if (p.say) r.current?.say(p.say.x, p.say.y, p.say.title, p.say.text, p.say.tone ?? 'seal');
   }, [p.say]);
 
+  // The chain moved Lofi: a step Lofi walked into, or one made another way (a tap, the arrow buttons).
+  const meX = p.me?.x;
+  const meY = p.me?.y;
+  useEffect(() => {
+    const w = walker.current;
+    if (meX === undefined || meY === undefined || !w) return;
+    const pend = pending.current;
+    if (pend && pend.x === meX && pend.y === meY) {
+      pending.current = null;
+      return;
+    }
+    pending.current = null;
+    const at = w.here;
+    if (at.x === meX && at.y === meY) return;
+    if (Math.abs(at.x - meX) + Math.abs(at.y - meY) === 1) {
+      extra.current = at;
+      w.auto = { x: stepX(meX), z: stepZ(meY) };
+    } else w.teleport(meX, meY);
+  }, [meX, meY]);
+
+  useEffect(() => {
+    r.current?.setSteps(onFoot && page === null ? (p.steps ?? []) : []);
+  }, [p.steps, onFoot, page]);
+
+  // Keys walk Lofi; they are kept from the page's own step keys while on foot.
+  useEffect(() => {
+    if (!onFoot) return;
+    const typing = (e: KeyboardEvent) => e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement;
+    const down = (e: KeyboardEvent) => {
+      if (!MOVE_KEYS.has(e.code) || typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      audio.current?.start();
+      if (e.code === 'Space' && !e.repeat) jumpOnce.current = true;
+      keys.current.add(e.code);
+    };
+    const up = (e: KeyboardEvent) => keys.current.delete(e.code);
+    const blur = () => keys.current.clear();
+    window.addEventListener('keydown', down, true);
+    window.addEventListener('keyup', up, true);
+    window.addEventListener('blur', blur);
+    return () => {
+      window.removeEventListener('keydown', down, true);
+      window.removeEventListener('keyup', up, true);
+      window.removeEventListener('blur', blur);
+      keys.current.clear();
+    };
+  }, [onFoot]);
+
+  // The touch joystick: a thumb down anywhere in its zone, then push.
+  const onStick = (e: React.PointerEvent<HTMLDivElement>, kind: 'down' | 'move' | 'up') => {
+    const j = joy.current;
+    if (kind === 'down') {
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        /* the pointer is already gone */
+      }
+      audio.current?.start();
+      j.id = e.pointerId;
+      j.ox = e.clientX;
+      j.oy = e.clientY;
+      j.x = j.y = 0;
+    } else if (e.pointerId !== j.id) return;
+    if (kind === 'move') {
+      const R = 52;
+      let dx = e.clientX - j.ox;
+      let dy = e.clientY - j.oy;
+      const d = Math.hypot(dx, dy);
+      if (d > R) {
+        dx *= R / d;
+        dy *= R / d;
+      }
+      j.x = dx / R;
+      j.y = dy / R;
+    }
+    if (kind === 'up') {
+      j.id = -1;
+      j.x = j.y = 0;
+    }
+    const knob = stick.current?.querySelector('.ot-knob') as HTMLDivElement | null;
+    const ring = stick.current?.querySelector('.ot-ring') as HTMLDivElement | null;
+    if (ring && knob) {
+      const rect = stick.current!.getBoundingClientRect();
+      ring.style.left = `${(j.id >= 0 ? j.ox : rect.left + rect.width / 2) - rect.left}px`;
+      ring.style.top = `${(j.id >= 0 ? j.oy : rect.top + rect.height / 2) - rect.top}px`;
+      knob.style.transform = `translate(${j.x * 52}px, ${j.y * 52}px)`;
+    }
+  };
+  const active = p.me?.status === ExplorerStatus.ACTIVE;
+  const cool = Math.ceil((p.cooldown ?? 0) / 1000);
+  const status = !active
+    ? null
+    : (p.steps?.length ?? 0) > 0
+      ? 'Walk onto a glowing doorstep to open its seal.'
+      : cool > 0
+        ? `Catching my breath: ${cool} s`
+        : 'The chain is settling your step…';
+
   return (
     <div className="hunt3d" ref={wrap}>
       <canvas ref={canvas} aria-label={p.label} role="img" />
@@ -218,7 +413,26 @@ export default function HuntTown(p: HuntTownProps) {
           <b>Dawn in Hollowmere.</b> Every seal breaks and every door opens. The map was fixed before the night began: anyone can check it on the Verify page.
         </div>
       )}
-      {!p.thaw && page === null && (
+      {onFoot && page === null && (
+        <div className="hunt3d-walk" role="status">
+          <b>{hint ?? status ?? 'Your night is over: watch the others.'}</b>
+          {!coarse && <span><kbd>WASD</kbd> walk · <kbd>Shift</kbd> run · <kbd>Space</kbd> jump · drag to look</span>}
+        </div>
+      )}
+      {onFoot && page === null && coarse && active && (
+        <>
+          <div className="ot-stick" ref={stick} onPointerDown={(e) => onStick(e, 'down')} onPointerMove={(e) => onStick(e, 'move')} onPointerUp={(e) => onStick(e, 'up')} onPointerCancel={(e) => onStick(e, 'up')}>
+            <div className="ot-ring">
+              <div className="ot-knob" />
+            </div>
+          </div>
+          <div className="ot-btns hunt3d-btns">
+            <button type="button" onPointerDown={(e) => (e.preventDefault(), (jumpOnce.current = true))}>Jump</button>
+            <button type="button" onPointerDown={(e) => (e.preventDefault(), (touchBtn.current.sprint = true))} onPointerUp={() => (touchBtn.current.sprint = false)} onPointerCancel={() => (touchBtn.current.sprint = false)} onPointerLeave={() => (touchBtn.current.sprint = false)}>Run</button>
+          </div>
+        </>
+      )}
+      {!p.thaw && page === null && !(onFoot && coarse) && (
         <div className="hunt3d-key" aria-hidden>
           <span><i className="seal" />Sealed door</span>
           <span><i className="warm" />Warmth: blue cold, red hot</span>

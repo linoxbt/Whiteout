@@ -295,6 +295,17 @@ function Play({ hunt, v }: { hunt: HuntModel; v: HuntView }) {
     (!me.pending || (!!v.queuedResolve && v.queuedResolve.x === me.pending.x && v.queuedResolve.y === me.pending.y));
 
   const move = useCallback((d: DirectionValue) => canStep && void hunt.step(d), [canStep, hunt]);
+  // The lots Lofi may walk onto in the 3D town right now.
+  const steps: Array<[number, number]> = [];
+  if (canStep) {
+    const around: Array<[number, number, DirectionValue]> = [
+      [me.x, me.y + 1, Direction.NORTH],
+      [me.x + 1, me.y, Direction.EAST],
+      [me.x, me.y - 1, Direction.SOUTH],
+      [me.x - 1, me.y, Direction.WEST],
+    ];
+    for (const [x, y, d] of around) if (x >= 0 && y >= 0 && x < GRID && y < GRID && !hunt.drifted(me.x, me.y, d)) steps.push([x, y]);
+  }
 
   // Taps on the 3D town: a neighbouring lot is a step; a far door is a knock on its seal.
   const [say, setSay] = useState<Say | null>(null);
@@ -373,6 +384,8 @@ function Play({ hunt, v }: { hunt: HuntModel; v: HuntView }) {
           now={now}
           game={g}
           onTile={(x, y) => void onTile(x, y)}
+          steps={steps}
+          cooldown={cooldown}
           prologue
           say={say}
           label={description}

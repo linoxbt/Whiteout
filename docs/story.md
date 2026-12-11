@@ -1,4 +1,4 @@
-# Whiteout: The Night of the Whiteout
+# Hollowmere: The Night of the Whiteout
 
 The story, levels and characters of the town game, and how each one serves the
 hackathon entry.
@@ -290,6 +290,14 @@ different whispers, different Embers. Optional extras, in order of value:
    breaks and every door opens row by row from base camp, with a pointer to Verify.
 7. **Blizzards** bring a whiteout and drift barriers on the lanes; villagers walk
    the lanes; spectators follow the pack.
+8. **On foot in the live hunt.** Lofi walks, runs and jumps between the cottages
+   with a chase camera (keys or a touch joystick). Walking onto a glowing doorstep
+   next door is the step: it goes to the chain, and the town keeps Lofi on that lot
+   until the chain answers and the breather is over. A refused step walks Lofi back.
+9. **Practice is an open world.** Free roaming with physics: any car can be driven,
+   traffic stops for people instead of driving through them, people dodge, fall and
+   get up angry, street furniture gets knocked over, and the Constable chases
+   reckless drivers. Villagers give clues; three rival yetis race you.
 
 **Left:**
 

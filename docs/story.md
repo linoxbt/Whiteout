@@ -265,37 +265,61 @@ different whispers, different Embers. Optional extras, in order of value:
 4. **Spectator nights.** Anyone can watch the trails live and the Thaw at dawn, so
    a hunt doubles as an event to share on X and Telegram.
 
-## 5. What this changes in the game
+## 5. What is built, and what is left
 
-What exists today (the 3D practice town) already covers levels 3 to 6 in one mode.
-To match this story:
+**Built (on `main`, live at whiteout-mauve.vercel.app):**
 
-1. **Make Lofi the hero.** The player's yeti becomes Lofi; rivals stay generic yetis.
-2. **Carry the Ember home.** Add the walk to the Great Lantern in the square.
-3. **Lamps are the clock.** Pip's lamps go out one by one instead of a number counting
-   down (keep a small timer for clarity).
-4. **The seal on every door.** Show a lock on doors you're not standing at, and Maren's
-   line when you tap one: the visible "refused key request".
-5. **The prologue and the Thaw.** A short opening scene and a dawn ending with the
-   replay and a link to Verify.
-6. **Levels 1 to 6 as a short campaign,** each one a small town with one new idea.
-7. **Wire the town to the contract** for Level 7. The town is the same 24 × 24 grid as
-   the contract's mountain, and its pieces already match: houses are tiles,
-   thin ice is a crevasse, cocoa is a rope, the lantern is goggles, whispers are the
-   signed warmth and hazard clues, blizzards are the existing Sui Random drifts.
+1. **Lofi is the hero.** The player's yeti is Lofi (knit beanie, pom-pom, Sui-blue
+   scarf) in both the live hunt and the practice town. Rivals stay horned yetis in
+   their own colours.
+2. **The live hunt is Hollowmere.** The on-chain 24 × 24 grid is drawn as the town:
+   every tile is a cottage lot, yetis stand on doorsteps where lanes cross, and taps
+   on a neighbouring lot are steps. The 2D map stays as a fallback and a toggle.
+3. **The seal on every door.** Every sealed door shows a glowing seal. Tapping a far
+   door *knocks*: the client asks the Seal key servers for that tile's key, the
+   contract's `seal_approve` refuses (the player is not standing there), and Elder
+   Maren says "The seal holds. Stand at its door." The side panel records the
+   refusal. This is the demo's proof moment, and it is a real key request.
+4. **Clues on the doorstep.** Your warmth clue glows on each doorstep you have read,
+   cold blue to ember red, with the hazard count beside it. Opened doors show what
+   the chain says is inside: thin ice, a lantern, cocoa or an Ember.
+5. **Lamps are the clock.** Pip's street lamps go out one by one as the night runs
+   down. The Great Lantern in the square lights a flame for every Ember claimed.
+6. **The prologue and the Thaw.** Three short pages (the Whiteout, the Sealed Hall,
+   Lofi) open the first hunt over an orbiting view of the town. At the Thaw, dawn
+   breaks and every door opens row by row from base camp, with a pointer to Verify.
+7. **Blizzards** bring a whiteout and drift barriers on the lanes; villagers walk
+   the lanes; spectators follow the pack.
+
+**Left:**
+
+1. **Carry the Ember home.** On chain, an Ember is claimed the moment you reach it,
+   so the walk to the Lantern would be a client-side flourish only. Not built.
+2. **Levels 1 to 6 as a short campaign.** The practice town covers them in one mode.
 
 ## 6. The demo video (3 to 5 minutes)
 
-1. **0:00 to 0:30.** The prologue: Lofi, the storm, the Sealed Hall that forgets. "Nobody
-   knows where the Embers are. Not even us."
-2. **0:30 to 1:30.** Level 1 on a phone: Google login, walk, a whisper, tap a far door,
-   "The seal holds", walk to it, it opens. On screen: the refused key request.
-3. **1:30 to 3:00.** The live hunt: rival trails, a blizzard, a freeze, an Ember found,
-   the Great Lantern lit, the ladder paying out.
-4. **3:00 to 4:00.** The Thaw: the replay from above, the Verify page, the amount that
-   went to the wells.
-5. **4:00 to 4:30.** How it works in one picture: enclave, Seal, Walrus, Move,
-   zkLogin and sponsored gas, Sui Random. Package ID on screen.
+Record on testnet first, then on the mainnet live hunt.
+
+1. **0:00 to 0:30. Prologue.** Open a hunt for the first time: the three prologue
+   pages over the orbiting town. Voice: "Nobody knows where the Embers are. Not the
+   elders, not the host, not us."
+2. **0:30 to 1:30. First steps, on a phone.** Google login (zkLogin, no gas), pick a
+   column, one signature for the reading session. Lofi on the first doorstep: the
+   warmth glow and the clue chip. Tap a far door: **"The seal holds. Stand at its
+   door."** Show the side panel line: the Seal key servers refused the key. Walk to
+   that door with the arrows; it opens. Say plainly: that refusal came from the
+   key servers checking the Move contract, not from our app.
+3. **1:30 to 3:00. The live hunt.** Two or three players. Rivals' yetis move; a
+   blizzard rolls in (whiteout, drift barriers); someone freezes on thin ice (half
+   their stake to the wells); an Ember is found: its beam, a flame in the Great
+   Lantern, the prize ladder paying out on chain.
+4. **3:00 to 4:00. The Thaw.** Dawn: every door opens from base camp up. Open the
+   Verify page: the map was fixed before the night (Walrus ciphertext hash, enclave
+   attestation). Show the amount that went to the Lofi well fund.
+5. **4:00 to 4:30. How it works, one picture.** Enclave deals the map, Seal guards
+   each door, Walrus keeps the record book, Move holds the chest, Sui Random drives
+   the blizzards, zkLogin and sponsored gas let anyone play. Package ID on screen.
 
 ## 7. Things to settle before we submit
 

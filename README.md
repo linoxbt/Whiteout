@@ -9,6 +9,14 @@ and stakes in escrow. Half of every frozen stake funds Lofi Foundation water wel
 
 Built for CLAY Hackathon III. Design: *Whiteout — Build Specification v1.0*.
 
+**How it plays.** The grid is drawn as Hollowmere, a snowed-in town (Three.js): every
+tile is a cottage lot and Lofi, the player, stands on its doorstep. Every door carries
+a seal. Tap a far door and the client really asks the Seal key servers for that tile;
+they refuse, and Elder Maren says "The seal holds. Stand at its door." Your clues glow
+on the doorsteps, street lamps go out as the night runs down, and at the Thaw every
+door opens at dawn. The story and levels are in [docs/story.md](docs/story.md). A
+browser-only practice town is at `#/town`.
+
 ## What's here
 
 | Part | Path | |

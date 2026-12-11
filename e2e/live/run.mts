@@ -187,6 +187,58 @@ const phases: Record<string, () => Promise<void>> = {
     await b.close();
   },
 
+  /**
+   * The 3D town on a live hunt: a player joins, skips the prologue, knocks on a far door
+   * (a real Seal key request the key servers must refuse), then steps by keyboard.
+   */
+  async knock() {
+    const s = load();
+    const gameId = s.huntK.gameId;
+    const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
+    const { page, errors, log } = await open(b, 'E2E Player 1', keyOf(s, 'p1'), `#/hunt/${gameId}`);
+    try {
+      await connect(page, 'E2E Player 1');
+      await joinAndConsent(page, 11);
+      await page.locator('.here').waitFor({ timeout: 90_000 });
+      await page.locator('.hunt3d canvas').waitFor({ timeout: 60_000 });
+      check('3D town renders on a live hunt', true);
+      const skip = page.locator('.hunt3d-prologue button', { hasText: 'Skip' });
+      if (await skip.count()) await skip.click();
+      await page.locator('.hunt3d').scrollIntoViewIfNeeded();
+      await page.waitForTimeout(3000);
+      const box = (await page.locator('.hunt3d canvas').boundingBox())!;
+      let held = false;
+      for (const [fx, fy] of [[0.78, 0.22], [0.2, 0.2], [0.85, 0.5]] as Array<[number, number]>) {
+        await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy);
+        held = await page.getByText('The seal held.').waitFor({ timeout: 45_000 }).then(() => true, () => false);
+        if (held) break;
+      }
+      await shot(page, 'K1-knock');
+      const banner = held ? await page.locator('.banner.seal').innerText() : '';
+      check('knock on a far door: the Seal key servers refuse the key', held, banner.slice(0, 160));
+      const bubble = await page.locator('.t3-bubble').innerText().catch(() => '');
+      check('Elder Maren says the seal holds', /seal holds/i.test(bubble), bubble.replace(/\s+/g, ' ').slice(0, 80));
+      const before = await position(page);
+      await page.waitForFunction(() => {
+        const el = document.querySelector('button[aria-label="North"]') as HTMLButtonElement | null;
+        return el && !el.disabled;
+      }, undefined, { timeout: 120_000, polling: 300 });
+      await page.keyboard.press('ArrowUp');
+      await page.waitForFunction(([ex, ey]) => {
+        const t = document.querySelector('.here .meta .mono')?.textContent ?? '';
+        const mm = t.match(/col (\d+) · row (\d+)/);
+        return mm && Number(mm[1]) - 1 === ex && Number(mm[2]) - 1 === ey;
+      }, [before![0]!, before![1]! + 1], { timeout: 120_000, polling: 300 });
+      await page.waitForTimeout(4000);
+      await shot(page, 'K2-step');
+      check('a keyboard step moves Lofi in the 3D town', true, `${before} -> ${await position(page)}`);
+      check('knock: no failed transactions', log.failed.length === 0, log.failed.join(' | '));
+      check('knock: no page errors', errors.length === 0, errors.join(' | '));
+    } finally {
+      await b.close();
+    }
+  },
+
   /** Host console: thaw and publish, then the player thaw screen, verify page and history. */
   async thaw() {
     const s = load();

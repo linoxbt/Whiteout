@@ -144,9 +144,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .brand:hover .mark .band { animation: band-gust 0.9s var(--spring); animation-delay: calc(var(--i) * 45ms); }
 @keyframes band-gust { 40% { transform: translateX(3px); } }
 .wordmark { font-family: var(--display); font-weight: 720; font-stretch: 112%; font-size: 1.42rem; letter-spacing: -0.015em; line-height: 1; text-transform: none; }
-.wm-i { position: relative; display: inline-block; }
-.wm-i b { position: absolute; left: 50%; top: 0.03em; width: 0.17em; height: 0.17em; border-radius: 0.03em; background: var(--relic); translate: -50% 0; rotate: 45deg; animation: relic-in 0.9s var(--spring) 0.9s backwards; }
-.brand:hover .wm-i b { animation: relic-hop 0.7s var(--spring); }
+.wm-mere { font-weight: 420; opacity: 0.78; }
 @keyframes relic-hop { 40% { translate: -50% -0.12em; rotate: 135deg; } }
 .logo.dark { color: #ffffff; }
 .top.tucked { transform: translate(-50%, calc(-100% - 20px)); }
@@ -525,7 +523,7 @@ button.notice { border: 0; font: inherit; font-size: 0.93rem; text-transform: no
 .foot-brand p { color: var(--mist); max-width: 34ch; line-height: 1.6; margin: 6px 0; }
 .foot-base { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-top: 56px; padding-top: 22px; border-top: 1px solid var(--line); }
 
-@media (prefers-reduced-motion: reduce) { .marquee-track, .pipeline::after, .mark .band, .mark .relic, .wm-i b, .td-halo { animation: none !important; } .split-bar i { width: 50%; } }
+@media (prefers-reduced-motion: reduce) { .marquee-track, .pipeline::after, .mark .band, .mark .relic, .td-halo { animation: none !important; } .split-bar i { width: 50%; } }
 @media (max-width: 600px) { .steps li { grid-template-columns: 34px 1fr; } }
 
 /* ---------- Backdrop layers (composited) ---------- */

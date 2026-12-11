@@ -100,7 +100,7 @@ function WalletHelpDialog({ onClose }: { onClose: () => void }) {
         {mobile ? (
           <>
             <p className="small">
-              Phone browsers cannot run wallet extensions, so only Slush (which works on the web) shows up here. Open Whiteout
+              Phone browsers cannot run wallet extensions, so only Slush (which works on the web) shows up here. Open Hollowmere
               inside your wallet app instead: its browser connects directly.
             </p>
             <div className="wallet-links">
@@ -139,8 +139,8 @@ function WalletHelpDialog({ onClose }: { onClose: () => void }) {
               ))}
               {seen.adapted.map((n) => (
                 <li key={n}>
-                  <i className="ok" /> {n}: ready. It only offers Sui Mainnet, so Whiteout builds each move for {config.network},
-                  your wallet signs it, and Whiteout sends it. If the wallet warns the transaction would fail on Mainnet, that is
+                  <i className="ok" /> {n}: ready. It only offers Sui Mainnet, so Hollowmere builds each move for {config.network},
+                  your wallet signs it, and Hollowmere sends it. If the wallet warns the transaction would fail on Mainnet, that is
                   expected: it runs on {config.network}.
                 </li>
               ))}

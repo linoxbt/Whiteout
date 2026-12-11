@@ -69,7 +69,7 @@ export function App() {
   return (
     <div className="app">
       <header className={`top ${scrolled || !home ? 'solid' : ''} ${down ? 'tucked' : ''}`}>
-        <a href="#/" className="brand" aria-label="Whiteout home" onClick={() => home && scrollToTop()}>
+        <a href="#/" className="brand" aria-label="Hollowmere home" onClick={() => home && scrollToTop()}>
           <Logo size={32} />
         </a>
         <nav ref={navRef}>
@@ -121,7 +121,7 @@ export function App() {
               </div>
             </div>
             <div className="foot-base">
-              <span className="tele">© {new Date().getFullYear()} Whiteout</span>
+              <span className="tele">© {new Date().getFullYear()} Hollowmere</span>
               <span className="tele">Half of every frozen stake funds Lofi water wells</span>
             </div>
           </div>

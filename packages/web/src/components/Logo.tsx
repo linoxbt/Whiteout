@@ -1,7 +1,7 @@
 import { useId } from 'react';
 
 /**
- * The Whiteout mark: a bold W whose upper half breaks into blizzard streaks (the
+ * The Hollowmere mark: a bold W whose upper half breaks into blizzard streaks (the
  * whiteout), holding the relic in the notch at its base.
  *
  * Grid: 48 units. Four strokes, each 8.4 wide with an 8.4 run over 32 units of
@@ -48,11 +48,11 @@ export function Mark({ size = 30, tone = 'light', animate = true }: { size?: num
   );
 }
 
-/** "whiteout" set in Saira, with the relic as the dot of the i. */
+/** "hollowmere" set in Saira: the town's name, with "mere" lighter like ice on the lake. */
 export function Wordmark() {
   return (
-    <span className="wordmark" aria-label="Whiteout">
-      wh<span className="wm-i">ı<b aria-hidden="true" /></span>teout
+    <span className="wordmark" aria-label="Hollowmere">
+      hollow<span className="wm-mere">mere</span>
     </span>
   );
 }

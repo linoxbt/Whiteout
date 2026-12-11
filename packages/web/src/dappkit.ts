@@ -22,7 +22,7 @@ export const dAppKit = createDAppKit({
   defaultNetwork: config.network,
   createClient: () => makeClient(config),
   walletInitializers: enoki,
-  slushWalletConfig: { appName: 'Whiteout' },
+  slushWalletConfig: { appName: 'Hollowmere' },
   autoConnect: true,
 });
 

@@ -119,7 +119,7 @@ export function History() {
 
   useEffect(() => {
     if (!configured) {
-      setError('This network has no Whiteout deployment configured.');
+      setError('This network has no Hollowmere deployment configured.');
       return;
     }
     let stop = false;

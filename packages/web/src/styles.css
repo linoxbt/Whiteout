@@ -832,7 +832,7 @@ button.link-button::before { display: none; }
 .town.t3d .town-stage { background: #1b2440; border-color: rgba(255, 255, 255, 0.12); box-shadow: 0 30px 80px -30px rgba(8, 14, 32, 0.7); }
 .town.t3d .town-canvas { cursor: crosshair; }
 .town.t3d .town-clock, .town.t3d .town-ladder, .town.t3d .town-log, .town.t3d .town-hint, .town.t3d .town-bar {
-  background: rgba(12, 18, 36, 0.58); border: 1px solid rgba(255, 255, 255, 0.12); color: #e9eef8;
+  background: rgba(12, 18, 36, 0.74); border: 1px solid rgba(255, 255, 255, 0.12); color: #e9eef8;
   box-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.55); backdrop-filter: blur(14px) saturate(150%); -webkit-backdrop-filter: blur(14px) saturate(150%);
 }
 .town.t3d .town-clock b { color: #fff; text-shadow: 0 0 18px rgba(140, 190, 255, 0.35); }

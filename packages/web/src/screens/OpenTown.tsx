@@ -4,7 +4,9 @@
  * The town lives: traffic stops for people, people dodge and fall, lamps and
  * snowmen go over, and the Constable comes after a reckless yeti.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FullIcon } from '../components/FullIcon';
+import { useFullPage } from '../lib/fullPage';
 import { OpenGame, type OpenContext } from '../open/game';
 import { drawOpenMap } from '../open/minimap';
 import { OpenRenderer, escapeHtml } from '../open/render';
@@ -61,6 +63,8 @@ export function OpenTown({ seed: seedParam }: { seed?: string }) {
   const labels = useRef<HTMLDivElement>(null);
   const mini = useRef<HTMLCanvasElement>(null);
   const stick = useRef<HTMLDivElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const full = useFullPage(useCallback(() => stage.current, []));
   const [started, setStarted] = useState(false);
   const startedRef = useRef(false);
   const [, setTick] = useState(0);
@@ -328,7 +332,7 @@ export function OpenTown({ seed: seedParam }: { seed?: string }) {
 
   return (
     <div className="town t3d open">
-      <div className={`town-stage ${started ? 'live' : 'intro'} ${car ? 'driving' : ''}`}>
+      <div ref={stage} className={`town-stage ${started ? 'live' : 'intro'} ${car ? 'driving' : ''}`}>
         <canvas
           ref={canvas}
           className="town-canvas"
@@ -378,6 +382,9 @@ export function OpenTown({ seed: seedParam }: { seed?: string }) {
                   aria-label={muted ? 'Turn sound on' : 'Turn sound off'}
                 >
                   {muted ? '🔇' : '🔊'}
+                </button>
+                <button className="town-icon" onClick={full.toggle} aria-label={full.on ? 'Leave full screen' : 'Play full screen'} title={full.on ? 'Leave full screen (Esc)' : 'Play full screen'}>
+                  <FullIcon on={full.on} />
                 </button>
                 <span className="town-zoom">
                   <button className="town-icon" onClick={() => view.current?.zoomBy(0.85)} aria-label="Zoom in">

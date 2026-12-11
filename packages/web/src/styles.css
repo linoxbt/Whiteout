@@ -1074,3 +1074,20 @@ button.link-button::before { display: none; }
   .ot-speed { bottom: 96px; right: 50%; transform: translateX(50%); }
   .ot-heat { padding: 5px 10px; }
 }
+
+/* Full-page play: the browser's full screen, or the element pinned over the page. */
+html.fullpage-lock, html.fullpage-lock body { overflow: hidden; }
+.fullpage { position: fixed !important; inset: 0; z-index: 1000; margin: 0 !important; max-width: none !important; width: 100vw; height: 100vh; height: 100dvh; background: #0c1428; }
+.town-stage.fullpage { min-height: 0; border-radius: 0; border: 0; }
+.hunt3d.fullpage { aspect-ratio: auto; max-height: none; min-height: 0; border-radius: 0; }
+.play-layout.fullpage { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 0; align-items: stretch; }
+.play-layout.fullpage > div:first-child { min-height: 0; display: flex; flex-direction: column; }
+.play-layout.fullpage .board { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.play-layout.fullpage .hunt3d { flex: 1; aspect-ratio: auto; max-height: none; min-height: 0; border-radius: 0; box-shadow: none; }
+.play-layout.fullpage .board-flip { display: none; }
+.play-layout.fullpage .side { overflow-y: auto; padding: 14px; background: var(--bg, #eef3f8); }
+@media (max-width: 960px) {
+  .play-layout.fullpage { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .play-layout.fullpage .side { max-height: 30dvh; padding: 10px; }
+}
+.hunt3d-tools button.full svg, .town-icon svg { display: block; }

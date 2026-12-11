@@ -3,12 +3,14 @@
  * 2D Mountain (which stays as the fallback without WebGL), plus a tap handler and a
  * speech bubble for door knocks. Loaded lazily so the 2D screens stay light.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ExplorerStatus, TileKind, type GameState } from '@whiteout/core';
 import type { MountainProps } from '../components/Mountain';
 import type { GameEvent } from '../town/sim';
 import { TownAudio } from './audio';
 import { HuntRenderer } from './hunt3d';
+import { FullIcon } from '../components/FullIcon';
+import { useFullPage } from '../lib/fullPage';
 import { LiveWalker, STILL, stepX, stepZ, type WalkInput } from '../open/live';
 
 export interface Say {
@@ -88,6 +90,8 @@ export default function HuntTown(p: HuntTownProps) {
   };
   const flashRef = useRef(flash);
   flashRef.current = flash;
+  // Full page takes the board and the side panel (claims, notices) with it.
+  const full = useFullPage(useCallback(() => (wrap.current?.closest('.play-layout') as HTMLElement | null) ?? wrap.current, []));
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
   useEffect(() => {
@@ -390,6 +394,7 @@ export default function HuntTown(p: HuntTownProps) {
         <button type="button" aria-label="Zoom in" onClick={() => r.current?.zoomBy(0.8)}>+</button>
         <button type="button" aria-label="Zoom out" onClick={() => r.current?.zoomBy(1.25)}>−</button>
         <button type="button" aria-label={muted ? 'Sound on' : 'Sound off'} onClick={() => (audio.current?.start(), setMuted((m) => !m))}>{muted ? '🔇' : '🔊'}</button>
+        <button type="button" className="full" aria-label={full.on ? 'Leave full screen' : 'Play full screen'} title={full.on ? 'Leave full screen (Esc)' : 'Play full screen'} onClick={full.toggle}><FullIcon on={full.on} /></button>
       </div>
       {page !== null && (
         <div className="hunt3d-prologue" role="dialog" aria-label="Prologue">

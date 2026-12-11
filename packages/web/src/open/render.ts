@@ -650,6 +650,18 @@ export class OpenRenderer {
       }
       if (tmin <= tmax && tmin < best) best = tmin;
     }
+    // Pines: their canopy is wider than the trunk the physics uses.
+    for (const tr of this.ow?.trees ?? []) {
+      const R = 1.5;
+      const ox = x - tr.x;
+      const oz = z - tr.z;
+      const b = ox * dx + oz * dz;
+      const c = ox * ox + oz * oz - R * R;
+      const disc = b * b - c;
+      if (disc < 0) continue;
+      const t0 = -b - Math.sqrt(disc);
+      if (t0 > 0 && t0 < max && t0 < best) best = t0;
+    }
     return best;
   }
 

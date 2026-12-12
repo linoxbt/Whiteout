@@ -69,7 +69,7 @@ export function App() {
   } else if (section === 'history') {
     page = <History />;
   } else if (section === 'town') {
-    page = hasWebgl && route[1] !== 'flat' ? <OpenTown seed={route[1]} /> : <Town seed={route[1] === 'flat' ? route[2] : route[1]} />;
+    page = !hasWebgl || route[1] === 'flat' ? <Town seed={route[1] === 'flat' ? route[2] : route[1]} /> : route[1] === 'night' ? <OpenTown key={`n${route[2]}-${route[3] ?? ''}`} night={Number(route[2])} seed={route[3]} /> : <OpenTown key={route[1] ?? 'open'} seed={route[1]} />;
   } else if (section === 'host') {
     page = <Host gameId={route[1]} />;
   } else {

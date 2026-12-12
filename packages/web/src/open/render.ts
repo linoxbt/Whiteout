@@ -270,6 +270,7 @@ export class OpenRenderer {
     if (game) {
       this.markers = buildMarkers(game.town);
       this.tileRoot.add(this.markers.root);
+      this.buildLantern(game);
     }
     this.camYaw = ow.player.yaw;
     this.target.set(ow.player.x, 1.4, ow.player.z);
@@ -301,6 +302,101 @@ export class OpenRenderer {
   /** Camera shake from a crash or a fall. */
   bump(n: number) {
     this.shake = Math.min(1, this.shake + n);
+  }
+
+  // --- The Great Lantern --------------------------------------------------------------
+
+  private lantern: { root: THREE.Group; flames: THREE.Mesh[]; glass: THREE.MeshStandardMaterial; light: THREE.PointLight; halo: THREE.Sprite; x: number; z: number } | null = null;
+
+  /** The town's Great Lantern by the bus stop: one flame for each Ember brought home. */
+  private buildLantern(game: TownGame) {
+    const x = toX(game.lantern.x);
+    const z = toZ(game.lantern.y);
+    const root = new THREE.Group();
+    root.position.set(x, 0, z);
+    const stone = mat('#8d8f99', { roughness: 0.95 });
+    const iron = mat('#26272d', { roughness: 0.5, metalness: 0.6 });
+    const add = (m: THREE.Mesh, y: number) => {
+      m.position.y = y;
+      m.castShadow = true;
+      m.receiveShadow = true;
+      root.add(m);
+      return m;
+    };
+    add(new THREE.Mesh(keep(new THREE.BoxGeometry(1.3, 0.35, 1.3)), stone), 0.17);
+    add(new THREE.Mesh(keep(new THREE.BoxGeometry(0.9, 0.5, 0.9)), stone), 0.6);
+    add(new THREE.Mesh(keep(new THREE.CylinderGeometry(0.09, 0.13, 3.1, 10)), iron), 2.4);
+    add(new THREE.Mesh(keep(new THREE.BoxGeometry(1.15, 0.08, 1.15)), iron), 3.95);
+    const glass = keep(new THREE.MeshStandardMaterial({ color: '#fff3d6', emissive: new THREE.Color('#ffb04a'), emissiveIntensity: 0.1, transparent: true, opacity: 0.35, roughness: 0.1 }));
+    add(new THREE.Mesh(keep(new THREE.BoxGeometry(0.95, 1.05, 0.95)), glass), 4.5).castShadow = false;
+    for (const [dx, dz] of [[-0.48, -0.48], [0.48, -0.48], [-0.48, 0.48], [0.48, 0.48]] as const) {
+      const bar = add(new THREE.Mesh(keep(new THREE.BoxGeometry(0.06, 1.1, 0.06)), iron), 4.5);
+      bar.position.x = dx;
+      bar.position.z = dz;
+    }
+    add(new THREE.Mesh(keep(new THREE.ConeGeometry(0.78, 0.55, 4)), iron), 5.3).rotation.y = Math.PI / 4;
+    add(new THREE.Mesh(keep(new THREE.SphereGeometry(0.1, 8, 6)), iron), 5.65);
+    // One flame for each Ember the night asks for.
+    const n = Math.max(1, game.rules.relics);
+    const flameGeo = keep(new THREE.SphereGeometry(0.13, 10, 8));
+    const flames: THREE.Mesh[] = [];
+    for (let i = 0; i < n; i++) {
+      const m = new THREE.Mesh(flameGeo, keep(new THREE.MeshBasicMaterial({ color: '#4a3a2a' })));
+      const a = (i / n) * Math.PI * 2;
+      m.position.set(n > 1 ? Math.cos(a) * 0.22 : 0, 4.4, n > 1 ? Math.sin(a) * 0.22 : 0);
+      m.scale.set(1, 1.6, 1);
+      root.add(m);
+      flames.push(m);
+    }
+    const halo = new THREE.Sprite(keep(new THREE.SpriteMaterial({ map: keep(glowTexture('rgba(255,190,90,0.9)', 'rgba(255,150,40,0)')), transparent: true, depthWrite: false, opacity: 0 })));
+    halo.position.y = 4.5;
+    halo.scale.setScalar(5);
+    root.add(halo);
+    const light = new THREE.PointLight('#ffb766', 0, 26, 1.5);
+    light.position.y = 4.4;
+    root.add(light);
+    this.scene.add(root);
+    this.lantern = { root, flames, glass, light, halo, x, z };
+  }
+
+  private syncLantern(tMs: number) {
+    const L = this.lantern;
+    const g = this.game;
+    if (!L || !g) return;
+    const lit = Math.min(g.relics.length, L.flames.length);
+    const k = lit / L.flames.length;
+    L.flames.forEach((f, i) => {
+      const on = i < lit;
+      (f.material as THREE.MeshBasicMaterial).color.set(on ? '#ffd27a' : '#4a3a2a');
+      const flick = on ? 1 + Math.sin(tMs / 90 + i * 1.7) * 0.12 : 0.8;
+      f.scale.set(flick, 1.6 * flick, flick);
+    });
+    const carrying = g.player.carrying != null;
+    const pulse = carrying ? 0.5 + 0.5 * Math.sin(tMs / 260) : 0;
+    L.glass.emissiveIntensity = 0.1 + k * 2.2 + pulse * 0.6;
+    L.light.intensity = k * 26 + pulse * 6;
+    (L.halo.material as THREE.SpriteMaterial).opacity = Math.min(1, k * 0.9 + pulse * 0.35);
+    L.halo.scale.setScalar(4 + k * 4 + pulse);
+    const html = carrying ? 'Great Lantern · bring the Ember here' : `Great Lantern · ${lit}/${L.flames.length}`;
+    this.label('lantern', 'ot-label ot-lantern', L.x, 6.4, L.z, html);
+  }
+
+  /** The building under a screen point (a tap on a house), or null. */
+  pickBuilding(clientX: number, clientY: number): number | null {
+    const r = this.canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, this.camera);
+    const hits = ray.intersectObjects(this.world.buildings.map((b) => b.group), true);
+    for (const h of hits) {
+      let o: THREE.Object3D | null = h.object;
+      while (o) {
+        const v = this.world.buildings.find((b) => b.group === o);
+        if (v) return v.id;
+        o = o.parent;
+      }
+    }
+    return null;
   }
 
   // --- Building pieces --------------------------------------------------------------
@@ -539,6 +635,7 @@ export class OpenRenderer {
     this.syncProps();
     this.syncBanks();
     this.syncLamps();
+    this.syncLantern(tMs);
     this.updatePuffs();
 
     this.smoke.mesh.userData.camQuat = this.camera.quaternion;

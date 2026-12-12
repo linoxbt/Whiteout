@@ -299,11 +299,28 @@ different whispers, different Embers. Optional extras, in order of value:
    get up angry, street furniture gets knocked over, and the Constable chases
    reckless drivers. Villagers give clues; three rival yetis race you.
 
+10. **The story nights (Levels 1 to 6).** `#/town` opens on the story: six nights,
+   each with its teller, a checklist of goals (some marked bonus), a win and a fail,
+   and an "On Sui" line naming the piece of the design it stands for. Progress is
+   saved on the device; any night can be replayed. Night 1 has one Ember near the
+   bus stop and no dangers; night 2 adds thin ice (three falls and you lose);
+   night 3 is clues only (find it in four searches); night 4 has a 2½-minute clock
+   and Bjorn's car keys; night 5 has more ice and the flashlight, with no falls
+   allowed; night 6 is the full race against Ava, Bram and Cyra.
+11. **Carry the Ember home.** In the story nights an Ember counts when Lofi carries
+   it to the Great Lantern by the bus stop, a lit landmark with one flame per Ember.
+   A rival can still beat you home. Practice only: on chain, an Ember is claimed the
+   moment you reach it.
+12. **Knock on a far door.** Tap a house you are not standing at and Elder Maren
+   answers: "The seal holds. Stand at its door." It is the practice stand-in for the
+   Seal key servers refusing a key for a tile you are not on.
+
 **Left:**
 
-1. **Carry the Ember home.** On chain, an Ember is claimed the moment you reach it,
-   so the walk to the Lantern would be a client-side flourish only. Not built.
-2. **Levels 1 to 6 as a short campaign.** The practice town covers them in one mode.
+1. **The live testnet check of the far-door knock** (asking the Seal key servers for
+   a tile Lofi is not on, against a fresh deal). It waits on Walrus testnet, whose
+   public uploaders were down or timing out on 11 and 12 December.
+2. **A Hollowmere logo.** The mark is still the "W" from the working name.
 
 ## 6. The demo video (3 to 5 minutes)
 

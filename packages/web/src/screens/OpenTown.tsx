@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FullIcon } from '../components/FullIcon';
 import { useFullPage } from '../lib/fullPage';
 import { OpenGame, type OpenContext } from '../open/game';
+import { NIGHTS, markWon, nightByNumber, nightsWon, type Night } from '../open/nights';
 import { drawOpenMap } from '../open/minimap';
 import { OpenRenderer, escapeHtml } from '../open/render';
 import { fwd, right } from '../open/geom';
@@ -50,14 +51,17 @@ function actionLabel(c: OpenContext): string | null {
   }
 }
 
-export function OpenTown({ seed: seedParam }: { seed?: string }) {
+export function OpenTown({ seed: seedParam, night: nightParam }: { seed?: string; night?: number }) {
+  const night = useMemo(() => (nightParam ? nightByNumber(nightParam) : null), [nightParam]);
   const seed = useMemo(() => {
     const n = Number(seedParam);
     return Number.isInteger(n) && n > 0 ? n : newSeed();
   }, [seedParam]);
+  const base = night ? `#/town/night/${night.n}` : '#/town';
   useEffect(() => {
-    if (String(seed) !== seedParam) history.replaceState(null, '', `#/town/${seed}`);
-  }, [seed, seedParam]);
+    if (String(seed) !== seedParam) history.replaceState(null, '', `${base}/${seed}`);
+  }, [seed, seedParam, base]);
+  const [won, setWon] = useState(nightsWon);
 
   const canvas = useRef<HTMLCanvasElement>(null);
   const labels = useRef<HTMLDivElement>(null);
@@ -86,24 +90,29 @@ export function OpenTown({ seed: seedParam }: { seed?: string }) {
     const cv = canvas.current!;
     // The renderer measures the houses first; the game is built on those walls.
     const r = new OpenRenderer(cv, labels.current!, generateTown(seed));
-    const game = new OpenGame(seed, r.shapes);
+    const game = new OpenGame(seed, r.shapes, night);
     r.attach(game.ow, game.game);
     r.game = game.game;
     og.current = game;
     view.current = r;
-    if (import.meta.env.DEV) (window as unknown as { __open?: OpenGame }).__open = game;
+    if (import.meta.env.DEV) Object.assign(window, { __open: game, __view: r });
     r.onFootstep = (s) => audio.footstep(s);
     r.look = (p: Person) => look(game, p);
     let raf = 0;
     let last = performance.now();
     const frame = (now: number) => {
-      const dt = Math.min(100, now - last);
+      const dt = Math.max(0, Math.min(100, now - last));
       last = now;
       game.started = startedRef.current;
       const input = readInput(game, r);
       game.step(dt, input);
       const g = game.game;
       const ow = game.ow;
+      // A story night ends as soon as it is won or lost.
+      if (night && game.started && !g.over) {
+        const res = night.outcome(g);
+        if (res) g.end(res === 'win' ? night.win : night.fail);
+      }
       // Sounds and effects.
       const gevs = g.events.splice(0);
       const car = ow.playerCar();
@@ -125,14 +134,15 @@ export function OpenTown({ seed: seedParam }: { seed?: string }) {
           }
         }
         if (e.type === 'freeze' && e.actor === 'you') r.bump(0.4);
+        if (e.type === 'lit' && e.actor === 'you') r.bump(0.15);
       }
       if (input.horn && car) audio.world([{ type: 'honk', car: car.id, x: car.x, z: car.z }], () => 1);
       r.intro = !startedRef.current;
-      r.night = r.intro ? 0.15 : Math.min(1, 0.12 + (g.now / HUNT_MS) * 0.88);
+      r.night = r.intro ? 0.15 : Math.min(1, 0.12 + (g.now / (g.rules.limitMs ?? HUNT_MS)) * 0.88);
       r.stormOn = g.blizzard.active;
       const rect = cv.getBoundingClientRect();
       r.resize(Math.round(rect.width), Math.round(rect.height));
-      worldLabels(game, r);
+      worldLabels(game, r, knockRef.current);
       r.render(dt, now);
       if (mini.current && startedRef.current) drawOpenMap(mini.current, ow, g, now, { camYaw: r.camYaw });
       raf = requestAnimationFrame(frame);
@@ -147,7 +157,7 @@ export function OpenTown({ seed: seedParam }: { seed?: string }) {
       view.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [seed, audio]);
+  }, [seed, audio, night]);
 
   /** Keys, the joystick and the touch buttons, turned into physics input. */
   function readInput(game: OpenGame, r: OpenRenderer): Input {
@@ -230,8 +240,30 @@ export function OpenTown({ seed: seedParam }: { seed?: string }) {
   // Drag the view to look around; wheel or pinch to zoom.
   const drag = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef<number | null>(null);
+  const tap = useRef<{ id: number; x: number; y: number; t: number } | null>(null);
+  const knockRef = useRef<{ id: number; text: string; until: number } | null>(null);
+  /** A tap on a house that Lofi is not standing at: knock, and its seal holds. */
+  const knockAt = (cx: number, cy: number) => {
+    const game = og.current;
+    const r = view.current;
+    if (!game || !r || !startedRef.current || game.game.over) return;
+    const id = r.pickBuilding(cx, cy);
+    if (id === null) return;
+    const c = game.context();
+    if (c && (c.kind === 'search' || c.kind === 'searched') && c.building.id === id) {
+      game.act();
+      return;
+    }
+    const text = game.game.knock(game.game.town.buildings[id]!);
+    knockRef.current = { id, text, until: performance.now() + 3200 };
+  };
   const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      /* synthetic pointer */
+    }
+    tap.current = drag.current.size === 0 ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() } : null;
     drag.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (drag.current.size === 2) {
       const [a, b] = [...drag.current.values()];
@@ -254,6 +286,9 @@ export function OpenTown({ seed: seedParam }: { seed?: string }) {
     view.current?.lookBy(dx * (coarse ? 1.4 : 1), dy);
   };
   const onUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const t = tap.current;
+    if (e.type === 'pointerup' && t && t.id === e.pointerId && Math.hypot(e.clientX - t.x, e.clientY - t.y) < 8 && performance.now() - t.t < 400) knockAt(e.clientX, e.clientY);
+    tap.current = null;
     drag.current.delete(e.pointerId);
     if (drag.current.size < 2) pinch.current = null;
   };
@@ -316,13 +351,14 @@ export function OpenTown({ seed: seedParam }: { seed?: string }) {
   const car = ow?.playerCar() ?? null;
   const speed = car ? Math.round(Math.hypot(car.vx, car.vz) * 3.6) : 0;
   const heat = ow ? Math.ceil(ow.heat - 0.01) : 0;
-  let hint = 'Find the houses the villagers talk about. Walk up to a door and press E.';
+  let hint = night ? night.learn : 'Find the houses the villagers talk about. Walk up to a door and press E.';
   if (g && ow && game) {
     const p = g.player;
     if (g.frozen(p)) hint = `Frozen in the ice! Thawing in ${Math.ceil((p.frozenUntil - g.now) / 1000)} s…`;
     else if (game.inside) hint = `Searching ${g.town.buildings[game.inside.building]!.name}…`;
     else if (ow.now < ow.caughtUntil) hint = `The Constable has you. Free in ${Math.ceil(ow.caughtUntil - ow.now)} s.`;
-    else if (p.rank !== null) hint = `You found Ember #${p.rank}! Watch the others race for the rest.`;
+    else if (p.carrying != null) hint = 'You have an Ember! Carry it to the Great Lantern by the bus stop. Rivals can still beat you there.';
+    else if (p.rank !== null) hint = night ? 'The Ember is home.' : `You found Ember #${p.rank}! Watch the others race for the rest.`;
     else if (car) hint = 'W/S drive and brake, A/D steer, Space handbrake, H horn, F to get out.';
     else if (heat > 0) hint = 'The Constable is after you. Lose them, or wait it out somewhere quiet.';
     else if (ctx?.kind === 'car' && ctx.locked) hint = 'Locked. Car keys from a house open parked cars.';
@@ -347,11 +383,32 @@ export function OpenTown({ seed: seedParam }: { seed?: string }) {
         {started && g && (
           <>
             <div className="town-hud top-left">
-              <div className={`town-clock ${g.timeLeft < 30_000 ? 'low' : ''}`}>
-                <span className="tele">Night</span>
-                <b>{clock(g.timeLeft)}</b>
-              </div>
-              <ol className="town-ladder">
+              {g.rules.limitMs !== null ? (
+                <div className={`town-clock ${g.timeLeft < 30_000 ? 'low' : ''}`}>
+                  <span className="tele">{night ? `Night ${night.n}` : 'Night'}</span>
+                  <b>{clock(g.timeLeft)}</b>
+                </div>
+              ) : (
+                <div className="town-clock story">
+                  <span className="tele">Night {night?.n}</span>
+                  <b>{night?.title}</b>
+                </div>
+              )}
+              {night && (
+                <ul className="ot-goals" aria-label="Goals">
+                  {night.goals(g).map((goal) => (
+                    <li key={goal.text} className={goal.failed ? 'failed' : goal.done ? 'done' : ''}>
+                      <span className="tick" aria-hidden="true">{goal.failed ? '✕' : goal.done ? '✓' : ''}</span>
+                      <span className="txt">
+                        {goal.text}
+                        {goal.bonus && <em className="bonus">bonus</em>}
+                      </span>
+                      {goal.count && !goal.done && !goal.failed && <span className="cnt">{goal.count}</span>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {g.rules.rivals > 0 && <ol className="town-ladder">
                 {SHARES.map((s, i) => {
                   const rr = g.relics[i];
                   return (
@@ -362,7 +419,7 @@ export function OpenTown({ seed: seedParam }: { seed?: string }) {
                     </li>
                   );
                 })}
-              </ol>
+              </ol>}
               {heat > 0 && (
                 <div className="ot-heat" aria-label={`Wanted level ${heat}`}>
                   <span className="tele">Constable</span>
@@ -426,6 +483,11 @@ export function OpenTown({ seed: seedParam }: { seed?: string }) {
                   <span className={`chip ${g.player.warm ? 'on' : ''}`} title="Hot cocoa: the next fall won't freeze you">
                     ☕ <span className="lbl">{g.player.warm ? 'warm' : 'cold'}</span>
                   </span>
+                  {g.player.carrying != null && (
+                    <span className="chip on ember" title="Carry the Ember to the Great Lantern">
+                      🔥 <span className="lbl">Ember</span>
+                    </span>
+                  )}
                 </div>
                 <button className="town-act" disabled={!action} onClick={() => game?.act()}>
                   {action ?? 'Nothing here'} <kbd>E</kbd>
@@ -475,7 +537,7 @@ export function OpenTown({ seed: seedParam }: { seed?: string }) {
           </>
         )}
 
-        {!started && (
+        {!started && !night && (
           <div className="town-overlay intro">
             <div className="town-card">
               <span className="tele">Practice night · Hollowmere #{seed}</span>
@@ -486,26 +548,33 @@ export function OpenTown({ seed: seedParam }: { seed?: string }) {
                 The Whiteout came down the mountain and buried the town. Before the lamps went cold, the elders hid three Embers in its houses. Find one before
                 the last lamp dies, and before the three rival yetis do.
               </p>
-              <ul className="town-rules">
-                <li>
-                  <b>Roam the town.</b> Run, sprint and jump through the snow. Drag the view to look around.
-                </li>
-                <li>
-                  <b>Ask the villagers.</b> They point you toward an Ember, its roof colour, a danger, or a house that is empty. Knock one over and they will not talk.
-                </li>
-                <li>
-                  <b>Search at the door.</b> Walk up to a house and press <kbd>E</kbd>. Inside: an Ember, car keys, a flashlight, a torn map, or old boots.
-                </li>
-                <li>
-                  <b>Take a car.</b> Keys open parked cars. You can also pull a driver out, but the Constable will come after you.
-                </li>
-                <li>
-                  <b>Mind the ice.</b> Thin ice and deep drifts freeze you for 9 s. Blizzards bury the roads until the plough comes.
-                </li>
-              </ul>
+              <NightStrip won={won} />
+              <a className="btn primary town-start story-go" href={`#/town/night/${Math.min(NIGHTS.length, won + 1)}`}>
+                {won === 0 ? 'Begin the story: Night 1' : won >= NIGHTS.length ? 'Replay the story' : `Continue the story: Night ${won + 1}`}
+              </a>
+              <details className="town-more">
+                <summary>How the open night plays</summary>
+                <ul className="town-rules">
+                  <li>
+                    <b>Roam the town.</b> Run, sprint and jump through the snow. Drag the view to look around.
+                  </li>
+                  <li>
+                    <b>Ask the villagers.</b> They point you toward an Ember, its roof colour, a danger, or a house that is empty. Knock one over and they will not talk.
+                  </li>
+                  <li>
+                    <b>Search at the door.</b> Walk up to a house and press <kbd>E</kbd>. Inside: an Ember, car keys, a flashlight, a torn map, or old boots.
+                  </li>
+                  <li>
+                    <b>Take a car.</b> Keys open parked cars. You can also pull a driver out, but the Constable will come after you.
+                  </li>
+                  <li>
+                    <b>Mind the ice.</b> Thin ice and deep drifts freeze you for 9 s. Blizzards bury the roads until the plough comes.
+                  </li>
+                </ul>
+              </details>
               <p className="tele">Ember 1: 0.60 · Ember 2: 0.25 · Ember 3: 0.15 SUI (pretend in practice)</p>
-              <button className="btn primary town-start" onClick={start} autoFocus>
-                Start the night <kbd>Enter</kbd>
+              <button className="btn town-start" onClick={start}>
+                Open night: race the rivals <kbd>Enter</kbd>
               </button>
               <p className="town-keys">
                 <span>
@@ -531,7 +600,52 @@ export function OpenTown({ seed: seedParam }: { seed?: string }) {
           </div>
         )}
 
-        {g?.over && <Results game={game!} />}
+        {!started && night && (
+          <div className="town-overlay intro">
+            <div className="town-card night-card">
+              <span className="tele">
+                Night {night.n} of {NIGHTS.length} · {night.teller}
+              </span>
+              <h1>{night.title}</h1>
+              <p className="lede story">{night.story}</p>
+              <ul className="town-rules">
+                <li>
+                  <b>Tonight.</b> {night.learn}
+                </li>
+                <li className="proves">
+                  <b>On Sui.</b> {night.proves}
+                </li>
+              </ul>
+              <button className="btn primary town-start" onClick={start} autoFocus>
+                Begin night {night.n} <kbd>Enter</kbd>
+              </button>
+              <NightStrip won={won} current={night.n} />
+              <p className="town-keys">
+                <span>
+                  <kbd>WASD</kbd> move · drive
+                </span>
+                <span>
+                  <kbd>Shift</kbd> sprint
+                </span>
+                <span>
+                  <kbd>Space</kbd> jump
+                </span>
+                <span>
+                  <kbd>E</kbd> talk · search
+                </span>
+                <span>
+                  <kbd>F</kbd> car
+                </span>
+                <span>
+                  <kbd>Q</kbd> flashlight
+                </span>
+                <span>tap a house: knock</span>
+              </p>
+            </div>
+          </div>
+        )}
+
+        {g?.over && (night ? <NightResults game={game!} night={night} seed={seed} onWin={(n) => (markWon(n), setWon(nightsWon()))} /> : <Results game={game!} />)}
       </div>
     </div>
   );
@@ -563,9 +677,14 @@ function look(game: OpenGame, p: Person) {
 }
 
 /** Labels pinned in the world: house badges, the door you can search, search rings. */
-function worldLabels(game: OpenGame, r: OpenRenderer) {
+function worldLabels(game: OpenGame, r: OpenRenderer, knock: { id: number; text: string; until: number } | null) {
   const g = game.game;
   if (r.intro) return;
+  {
+    const on = knock && performance.now() < knock.until;
+    const top = on ? r.buildingTop(knock!.id) : { x: 0, y: 0, z: 0 };
+    r.label('knock', 't3-bubble knock', top.x, top.y * 0.85, top.z, on ? `<b>Elder Maren · Seal</b>${escapeHtml(knock!.text)}` : null);
+  }
   for (const b of g.town.buildings) {
     const s = g.searched.get(b.id);
     let html: string | null = null;
@@ -631,6 +750,87 @@ function Results({ game }: { game: OpenGame }) {
           <button className="btn" onClick={() => window.location.reload()}>
             Replay this town
           </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The six story nights, with a tick for each one won on this device. */
+function NightStrip({ won, current }: { won: number; current?: number }) {
+  return (
+    <nav className="night-strip" aria-label="Story nights">
+      <span className="tele">Story · {won}/{NIGHTS.length} nights won</span>
+      <ol>
+        {NIGHTS.map((n) => (
+          <li key={n.n} className={`${n.n <= won ? 'won' : ''} ${n.n === current ? 'cur' : ''}`}>
+            <a href={`#/town/night/${n.n}`} title={n.title}>
+              <b>{n.n <= won ? '✓' : n.n}</b>
+              <span>{n.title}</span>
+            </a>
+          </li>
+        ))}
+      </ol>
+    </nav>
+  );
+}
+
+function NightResults({ game, night, seed, onWin }: { game: OpenGame; night: Night; seed: number; onWin: (n: number) => void }) {
+  const g = game.game;
+  const res = night.outcome(g) ?? 'fail';
+  const next = nightByNumber(night.n + 1);
+  const bonus = night.goals(g).filter((x) => x.bonus);
+  useEffect(() => {
+    if (res === 'win') onWin(night.n);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [res, night.n]);
+  return (
+    <div className="town-overlay">
+      <div className={`town-card night-card ${res}`}>
+        <span className="tele">
+          Night {night.n} · {night.title} · {clock(g.now)}
+        </span>
+        <h1>{res === 'win' ? 'Night won' : 'Not this time'}</h1>
+        <p className="lede">{res === 'win' ? night.win : night.fail}</p>
+        <ul className="ot-goals big">
+          {night.goals(g).map((goal) => (
+            <li key={goal.text} className={goal.failed ? 'failed' : goal.done ? 'done' : ''}>
+              <span className="tick" aria-hidden="true">{goal.failed ? '✕' : goal.done ? '✓' : ''}</span>
+              <span className="txt">
+                {goal.text}
+                {goal.bonus && <em className="bonus">bonus</em>}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {res === 'win' && bonus.length > 0 && (
+          <p className="tele">
+            Bonus goals {bonus.filter((b) => b.done).length}/{bonus.length}
+            {bonus.every((b) => b.done) ? ' · a perfect night' : ''}
+          </p>
+        )}
+        {res === 'win' && (
+          <p className="proves-line">
+            <b>On Sui.</b> {night.proves}
+          </p>
+        )}
+        <div className="town-actions">
+          {res === 'win' && next && (
+            <a className="btn primary" href={`#/town/night/${next.n}`}>
+              Night {next.n}: {next.title}
+            </a>
+          )}
+          {res === 'win' && !next && (
+            <a className="btn primary" href="#/town">
+              Open night: race for three Embers
+            </a>
+          )}
+          <a className={`btn ${res === 'win' ? '' : 'primary'}`} href={`#/town/night/${night.n}/${seed}`} onClick={() => setTimeout(() => window.location.reload(), 0)}>
+            Try again
+          </a>
+          <a className="btn" href={`#/town/night/${night.n}/${newSeed()}`}>
+            New town
+          </a>
         </div>
       </div>
     </div>

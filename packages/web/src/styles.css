@@ -1091,3 +1091,42 @@ html.fullpage-lock, html.fullpage-lock body { overflow: hidden; }
   .play-layout.fullpage .side { max-height: 30dvh; padding: 10px; }
 }
 .hunt3d-tools button.full svg, .town-icon svg { display: block; }
+.t3-labels > .ot-lantern {
+  font: 700 11px/1 var(--body); letter-spacing: 0.03em; color: #2a1a05; padding: 5px 9px; border-radius: 999px;
+  background: linear-gradient(180deg, #ffe2a3, #f2b24b); box-shadow: 0 0 22px rgba(255, 190, 90, 0.55), 0 3px 10px -2px rgba(0, 0, 0, 0.45);
+}
+
+/* Story nights. */
+.town-clock.story b { font-family: var(--display); font-size: 1.15rem; letter-spacing: 0; }
+.ot-goals { list-style: none; margin: 0; padding: 8px 10px; display: grid; gap: 4px; background: rgba(255, 255, 255, 0.92); border-radius: 14px; box-shadow: 0 10px 26px -12px rgba(0, 0, 0, 0.45); }
+.ot-goals li { display: grid; grid-template-columns: 20px 1fr auto; align-items: center; gap: 6px; font-size: 0.82rem; color: var(--ink-2); }
+.ot-goals .tick { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid rgba(16, 34, 51, 0.25); display: grid; place-items: center; font-size: 11px; font-weight: 800; color: #fff; }
+.ot-goals li.done .tick { background: #2f9e6a; border-color: #2f9e6a; }
+.ot-goals li.done .txt { color: var(--mist); text-decoration: line-through; text-decoration-color: rgba(16, 34, 51, 0.3); }
+.ot-goals li.failed .tick { background: var(--danger); border-color: var(--danger); }
+.ot-goals li.failed .txt { color: var(--danger); }
+.ot-goals .cnt { font-family: var(--mono); font-size: 0.72rem; color: var(--mist); }
+.ot-goals.big { background: var(--bg-2); box-shadow: none; max-width: none; margin: 4px 0 14px; padding: 12px 14px; gap: 7px; }
+.ot-goals.big li { font-size: 0.95rem; }
+.chip.ember { background: linear-gradient(180deg, #ffe2a3, #f2b24b) !important; color: #2a1a05 !important; animation: town-pulse 1.2s ease-in-out infinite; }
+.night-card .lede.story { font-style: italic; color: var(--ink-2); }
+.town-rules li.proves { padding: 10px 12px; border-radius: 12px; background: rgba(77, 162, 255, 0.08); border: 1px solid rgba(77, 162, 255, 0.22); }
+.proves-line { font-size: 0.85rem; color: var(--ink-2); padding: 10px 12px; border-radius: 12px; background: rgba(77, 162, 255, 0.08); margin: 0 0 14px; }
+.night-card.win h1 { color: #b5791a; }
+.night-strip { margin: 4px 0 14px; }
+.night-strip ol { list-style: none; margin: 6px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.night-strip a { display: flex; align-items: center; gap: 7px; padding: 7px 9px; border-radius: 10px; background: var(--bg-2); color: var(--ink-2); text-decoration: none; font-size: 0.78rem; line-height: 1.15; border: 1px solid transparent; }
+.night-strip a:hover { border-color: rgba(77, 162, 255, 0.45); }
+.night-strip b { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: #fff; font-family: var(--mono); font-size: 0.72rem; color: var(--ink); }
+.night-strip li.won b { background: #2f9e6a; color: #fff; }
+.night-strip li.cur a { border-color: var(--gold); background: var(--gold-soft); }
+@media (max-width: 520px) { .night-strip ol { grid-template-columns: repeat(2, 1fr); } }
+.t3-labels > .t3-bubble.knock { background: #0f1b33; color: #e8f6ff; border: 1px solid rgba(127, 216, 255, 0.5); box-shadow: 0 0 30px -4px rgba(127, 216, 255, 0.55); }
+.t3-labels > .t3-bubble.knock b { color: #7fd8ff; }
+.t3-labels > .t3-bubble.knock::after { background: #0f1b33; border-right: 1px solid rgba(127, 216, 255, 0.5); border-bottom: 1px solid rgba(127, 216, 255, 0.5); }
+.ot-goals .bonus { font-style: normal; font-size: 0.66rem; letter-spacing: 0.06em; text-transform: uppercase; color: #b5791a; margin-left: 6px; }
+.t3d .proves-line { color: #dcebff; background: rgba(77, 162, 255, 0.16); border: 1px solid rgba(127, 190, 255, 0.3); }
+.t3d .proves-line b { color: #9fd0ff; }
+.story-go { margin: 0 0 12px; display: inline-flex; }
+.town-more { margin: 0 0 12px; }
+.town-more summary { cursor: pointer; font-size: 0.85rem; opacity: 0.8; margin-bottom: 10px; }

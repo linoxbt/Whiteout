@@ -278,6 +278,14 @@ export class TownAudio {
         case 'plow':
           this.burst(now, 0.5, 'lowpass', 400, 0.25);
           break;
+        case 'lit':
+          if (e.actor === 'you') [60, 67, 72, 76, 79, 84, 88].forEach((n, i) => this.bell(n, now + i * 0.11, 0.13, this.sfx));
+          else [62, 57].forEach((n, i) => this.tone(now + i * 0.25, n, 0.8, 0.07, 'triangle'));
+          break;
+        case 'knock':
+          for (let i = 0; i < 3; i++) this.burst(now + i * 0.16, 0.06, 'lowpass', 260, 0.5);
+          this.tone(now + 0.55, 84, 0.5, 0.04, 'sine', 79);
+          break;
         case 'over':
           [72, 67, 64, 60].forEach((n, i) => this.bell(n, now + i * 0.25, 0.1, this.sfx));
           break;

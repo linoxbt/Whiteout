@@ -161,7 +161,7 @@ export default function HuntTown(p: HuntTownProps) {
       if (import.meta.env.DEV) (window as unknown as { __walk: unknown }).__walk = { w, pending: pending.current, extra: extra.current, L };
     };
     const loop = (t: number) => {
-      const raw = t - last;
+      const raw = Math.max(0, t - last);
       const dt = Math.min(100, raw);
       last = t;
       const box = wrap.current;

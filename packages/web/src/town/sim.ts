@@ -33,6 +33,27 @@ export const DRIVE_REACH = 14;
 export const POT = 1; // SUI, shown in the prize ladder
 export const SHARES = [0.6, 0.25, 0.15];
 
+/**
+ * The rules of one night. The open practice night uses `OPEN_NIGHT`; the story nights
+ * turn parts of it off (no rivals, no ice, no clock) or on (carry the Ember home).
+ */
+export interface NightRules {
+  /** Embers hidden in town (the rest of the relic houses hold nothing). */
+  relics: number;
+  /** Which Ember to keep when there is one: the nearest to the bus stop, or the farthest. */
+  keep?: 'near' | 'far';
+  rivals: number;
+  hazards: boolean;
+  blizzards: boolean;
+  /** The night's length; null for no clock. */
+  limitMs: number | null;
+  /** An Ember counts only once it is carried to the Great Lantern. */
+  carry: boolean;
+  /** Villager names for this night (the story's cast). */
+  villagers?: string[];
+}
+export const OPEN_NIGHT: NightRules = { relics: 3, rivals: 3, hazards: true, blizzards: true, limitMs: HUNT_MS, carry: false };
+
 export interface Mover {
   x: number;
   y: number;
@@ -67,6 +88,8 @@ export interface Actor extends Mover {
   restUntil?: number;
   /** Held in place by something outside the rules (knocked over by a car). */
   heldUntil?: number;
+  /** The house whose Ember this actor is carrying to the Great Lantern. */
+  carrying?: number | null;
 }
 
 export interface Villager extends Mover {
@@ -96,6 +119,8 @@ export type GameEvent =
   | { type: 'flashlight' }
   | { type: 'storm'; on: boolean }
   | { type: 'plow'; x: number; y: number }
+  | { type: 'lit'; actor: string; rank: number }
+  | { type: 'knock'; building: number }
   | { type: 'over' };
 
 export interface LogLine {
@@ -149,6 +174,18 @@ export class TownGame {
   events: GameEvent[] = [];
   over = false;
   heldDir: number | null = null;
+  readonly rules: NightRules;
+  /** The Great Lantern in the square by the bus stop: carry Embers here. */
+  readonly lantern: { x: number; y: number };
+  /** Villagers the player has talked to. */
+  talkedTo = new Set<number>();
+  /** Flashlights the player has used, and whether one lit an Ember. */
+  lightsUsed = 0;
+  glimpsed = false;
+  /** Far doors the player knocked on (the seal holds). */
+  knocks = 0;
+  /** A story night's mission lines: return text to say instead of the usual clue. */
+  talkHook: ((v: Villager) => string | null) | null = null;
   /**
    * Set by the open world: it moves the player, the villagers and the traffic
    * itself, and tells the rules about each lot the player steps onto.
@@ -158,12 +195,15 @@ export class TownGame {
   private onArrive: (() => void) | null = null;
   private r: ReturnType<typeof rng>;
 
-  constructor(seed: number) {
+  constructor(seed: number, rules: NightRules = OPEN_NIGHT) {
+    this.rules = rules;
     this.town = generateTown(seed);
     this.r = rng(seed ^ 0x5eed);
     const spawn = this.spawnPoints();
+    this.lantern = this.findLantern();
+    this.applyRules();
     this.player = this.actor('you', 'You', '#2f7fb5', false, spawn[0]!);
-    this.bots = RIVALS.map((b, i) => ({
+    this.bots = RIVALS.slice(0, rules.rivals).map((b, i) => ({
       ...this.actor(`bot${i}`, b.name, b.color, true, spawn[i + 1]!),
       skill: b.skill,
       goal: null,
@@ -174,7 +214,7 @@ export class TownGame {
       this.villagers.push({
         ...mover(p.x, p.y, 0.9 + this.r.next() * 0.3),
         id: i,
-        name: VILLAGER_NAMES[i]!,
+        name: rules.villagers?.[i] ?? VILLAGER_NAMES[i]!,
         coat: COATS[i]!,
         clue: (i % 4) as 0 | 1 | 2 | 3,
         idleUntil: 0,
@@ -194,7 +234,60 @@ export class TownGame {
         prev: -1,
       });
     }
-    this.say('The Whiteout has buried Hollowmere. The elders hid three Embers in its houses. Search, ask around, and get there first.', 'info');
+    if (!rules.blizzards) this.blizzard.next = Infinity;
+    if (rules === OPEN_NIGHT) this.say('The Whiteout has buried Hollowmere. The elders hid three Embers in its houses. Search, ask around, and get there first.', 'info');
+  }
+
+  /** The Great Lantern stands on open snow just south of the bus stop. */
+  private findLantern() {
+    let best = { x: 12, y: 21 };
+    let bd = Infinity;
+    for (let y = 17; y < W; y++)
+      for (let x = 6; x < 18; x++) {
+        if (this.town.tiles[idx(x, y)] !== Tile.SNOW) continue;
+        const d = Math.abs(x - 12) + Math.abs(y - 20.5);
+        if (d < bd) {
+          bd = d;
+          best = { x, y };
+        }
+      }
+    return best;
+  }
+
+  /** Fewer Embers, no ice, a safe square around the Lantern. */
+  private applyRules() {
+    const t = this.town;
+    const sec = t.secret;
+    const relics = sec.contents.map((c, i) => (c === 'relic' ? i : -1)).filter((i) => i >= 0);
+    if (this.rules.relics < relics.length) {
+      const bus = { x: 12, y: 19 };
+      const d = (i: number) => Math.abs(t.buildings[i]!.x - bus.x) + Math.abs(t.buildings[i]!.y - bus.y);
+      relics.sort((a, b) => (this.rules.keep === 'far' ? d(b) - d(a) : d(a) - d(b)));
+      for (const i of relics.slice(this.rules.relics)) sec.contents[i] = 'empty';
+    }
+    if (!this.rules.hazards) sec.hazards.clear();
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) sec.hazards.delete(idx(Math.min(W - 1, Math.max(0, this.lantern.x + dx)), Math.min(W - 1, Math.max(0, this.lantern.y + dy))));
+  }
+
+  /** How many Embers count so far (carried to the Lantern, when carrying is on). */
+  get embersHome() {
+    return this.relics.length;
+  }
+
+  /** Bring a carried Ember to the Lantern: it counts, and its rank is set now. */
+  checkLantern(a: Actor) {
+    if (a.carrying == null || this.over) return false;
+    if (Math.abs(a.x - this.lantern.x) + Math.abs(a.y - this.lantern.y) > 1) return false;
+    const id = a.carrying;
+    a.carrying = null;
+    const rank = this.relics.length + 1;
+    this.relics.push({ rank, by: a.name, building: id });
+    a.rank = rank;
+    a.path = [];
+    this.emit({ type: 'lit', actor: a.id, rank });
+    const prize = this.rules.rivals ? ` (${(POT * SHARES[rank - 1]!).toFixed(2)} SUI)` : '';
+    this.say(`${a.bot ? a.name : 'You'} lit the Great Lantern with Ember #${rank}!${prize}`, 'relic');
+    return true;
   }
 
   private actor(id: string, name: string, color: string, bot: boolean, at: { x: number; y: number }): Actor {
@@ -242,7 +335,7 @@ export class TownGame {
   }
 
   get timeLeft() {
-    return Math.max(0, HUNT_MS - this.now);
+    return this.rules.limitMs === null ? Infinity : Math.max(0, this.rules.limitMs - this.now);
   }
 
   // --- Queries ----------------------------------------------------------------
@@ -389,6 +482,7 @@ export class TownGame {
     const p = this.player;
     if (p.flashlights <= 0 || this.frozen(p)) return;
     p.flashlights--;
+    this.lightsUsed++;
     this.emit({ type: 'flashlight' });
     let found = 0;
     for (const h of this.town.secret.hazards) {
@@ -402,6 +496,7 @@ export class TownGame {
     const relic = this.nearestRelic(p.x, p.y);
     if (relic && Math.abs(relic.x + 0.5 - p.x) + Math.abs(relic.y + 0.5 - p.y) <= 7) {
       this.glow = { building: relic.id, until: this.now + 9000 };
+      this.glimpsed = true;
       this.say(`Your flashlight catches a glint in the ${relic.name}!`, 'relic');
     } else {
       this.say(`Your flashlight sweeps the snow${found ? `: ${found} danger${found > 1 ? 's' : ''} marked` : ''}. No glint nearby.`, 'item');
@@ -438,11 +533,17 @@ export class TownGame {
     if (this.glow && this.now > this.glow.until) this.glow = null;
     if (this.quadrant && this.now > this.quadrant.until) this.quadrant = null;
     if (this.bubble && this.now > this.bubble.until) this.bubble = null;
-    if (this.relics.length >= 3 || this.now >= HUNT_MS) {
-      this.over = true;
-      this.emit({ type: 'over' });
-      this.say(this.relics.length >= 3 ? 'All three Embers are found. The night is over.' : 'The last lamp is out. The night is over.', 'info');
-    }
+    if (this.player.carrying != null) this.checkLantern(this.player);
+    const all = this.relics.length >= this.rules.relics;
+    if (all || this.timeLeft <= 0) this.end(all ? (this.rules.relics > 1 ? 'All the Embers are home. The night is over.' : 'The Ember is home. The night is over.') : 'The last lamp is out. The night is over.');
+  }
+
+  /** End the night now (a story night can also end it: too many falls, too many searches). */
+  end(text: string) {
+    if (this.over) return;
+    this.over = true;
+    this.emit({ type: 'over' });
+    this.say(text, 'info');
   }
 
   private weather() {
@@ -522,6 +623,7 @@ export class TownGame {
   enterTile(a: Actor, x: number, y: number): boolean {
     a.x = x;
     a.y = y;
+    this.checkLantern(a);
     const i = idx(x, y);
     if (!this.town.secret.hazards.has(i) || this.frozen(a)) return false;
     const ice = this.town.tiles[i] === Tile.ICE;
@@ -544,10 +646,27 @@ export class TownGame {
     this.talk(v, this.player);
   }
 
+  /**
+   * A knock on a house Lofi is not standing at. In the live hunt this asks the Seal key
+   * servers for the tile's key, and they refuse; here Elder Maren says so.
+   */
+  knock(b: Building): string {
+    if (b.kind !== 'house') return `The ${b.name} is a shop: walk in through its door.`;
+    if (this.searched.has(b.id)) return `The ${b.name} is open: it has been searched.`;
+    this.knocks++;
+    this.emit({ type: 'knock', building: b.id });
+    this.say(`Elder Maren: "The seal on the ${b.name} holds. Stand at its door."`, 'clue');
+    return 'The seal holds. Stand at its door.';
+  }
+
   /** Search a building from its door (the open world checks Lofi is at the door). */
   searchFromDoor(b: Building) {
     const p = this.player;
     if (this.over || this.frozen(p) || p.searching || p.rank !== null) return false;
+    if (p.carrying != null && b.kind === 'house') {
+      this.say('You are carrying an Ember: take it to the Great Lantern first.', 'info');
+      return false;
+    }
     if (!this.canSearch(p, b)) {
       this.say(b.kind === 'house' ? `The ${b.name} has already been searched.` : `You already visited the ${b.name}.`, 'info');
       return false;
@@ -594,7 +713,13 @@ export class TownGame {
     if (this.searched.has(id)) return;
     this.searched.set(id, { by: a.name, found: content });
     a.houses++;
-    if (content === 'relic') {
+    if (content === 'relic' && this.rules.carry) {
+      a.carrying = id;
+      a.path = [];
+      a.goal = null;
+      this.say(`${a.bot ? `${a.name} found an Ember in the ${b.name} and is running for the Lantern!` : `You found an Ember in the ${b.name}! Carry it to the Great Lantern by the bus stop.`}`, 'relic');
+      this.checkLantern(a);
+    } else if (content === 'relic') {
       const rank = this.relics.length + 1;
       this.relics.push({ rank, by: a.name, building: id });
       a.rank = rank;
@@ -624,13 +749,18 @@ export class TownGame {
     v.prog = 0;
     v.idleUntil = this.now + 3000;
     let text: string;
-    if (!a.bot && since < 15_000) {
+    const mission = !a.bot && this.talkHook ? this.talkHook(v) : null;
+    if (mission) {
+      v.lastTalk = this.now;
+      text = `${v.name}: "${mission}"`;
+    } else if (!a.bot && since < 15_000) {
       text = `${v.name}: "I told you what I know. Ask me again in a bit."`;
     } else {
       if (!a.bot) v.lastTalk = this.now;
       text = `${v.name}: "${this.clue(v, a)}"`;
     }
     if (!a.bot) {
+      this.talkedTo.add(v.id);
       this.emit({ type: 'talk', villager: v.id });
       this.bubble = { villager: v.id, text, until: this.now + 5500 };
       this.say(text, 'clue');
@@ -639,6 +769,7 @@ export class TownGame {
 
   /** What a villager says, from the hidden map and where you stand. */
   clue(v: Villager, a: Actor): string {
+    if (a.carrying != null) return `Is that an Ember? Quick, the Great Lantern is ${dirWord(a.x, a.y, this.lantern.x, this.lantern.y)} of here, by the bus stop!`;
     const relic = this.nearestRelic(a.x, a.y);
     if (!relic) return 'Everyone found what they were looking for. Go home, it is cold.';
     const cx = relic.x + 0.5;
@@ -675,6 +806,14 @@ export class TownGame {
   /** Rival yetis: head for a house, sometimes the right one, and search it. */
   private think(a: Actor) {
     if (this.frozen(a) || a.searching || a.rank !== null || this.now < (a.restUntil ?? 0)) return;
+    if (a.carrying != null) {
+      if (this.checkLantern(a)) return;
+      const L = this.lantern;
+      const path = findPath(this.town, a, (x, y) => Math.abs(x - L.x) + Math.abs(y - L.y) <= 1, { avoid: (i) => this.publicHazards.has(i) || this.drifts.has(i) });
+      if (path?.length) a.path = path;
+      else a.restUntil = this.now + 800;
+      return;
+    }
     if (a.goal) {
       const b = this.town.buildings[a.goal.building]!;
       if (isNextTo(this.town, a.x, a.y, b.id) && this.canSearch(a, b)) {

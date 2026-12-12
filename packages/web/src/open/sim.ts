@@ -232,6 +232,8 @@ export interface OpenOptions {
   parked?: number;
   /** Where Lofi starts. */
   spawn?: V;
+  /** Extra solid boxes, such as the Great Lantern's post. */
+  obstacles?: AABB[];
 }
 
 /** Cost grid for walkers: roads are expensive so people cross them, not stroll down them. */
@@ -317,6 +319,7 @@ export class OpenWorld {
     for (const s of this.shapes) this.walls.push(...wallsOf(s));
     // The town's edge: a low snow wall beyond the woods.
     const e = BOUND;
+    if (opts.obstacles) this.walls.push(...opts.obstacles);
     this.walls.push({ x: 0, z: -e - 1, hx: e + 2, hz: 1 }, { x: 0, z: e + 1, hx: e + 2, hz: 1 }, { x: -e - 1, z: 0, hx: 1, hz: e + 2 }, { x: e + 1, z: 0, hx: 1, hz: e + 2 });
     this.index();
     (opts.props ?? generateProps(town)).forEach((p, i) => {

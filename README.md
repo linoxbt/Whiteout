@@ -24,8 +24,11 @@ runs down, and at the Thaw every door opens at dawn.
 **Practice** (`#/town`, browser only) is an open-world night in Hollowmere: climb into
 any car and drive it, with physics; traffic brakes for people, people dodge or get
 knocked down and get up angry, lamps and bins fall over, and the Constable comes after
-reckless drivers. Villagers give clues, and three rival yetis race you for the Embers.
-The story and levels are in [docs/story.md](docs/story.md).
+reckless drivers. It opens on the story: six short nights (`#/town/night/1` to `6`),
+each teaching one thing (clues, thin ice, cars, the flashlight, rivals) and naming the
+piece of the Sui design it stands for. Find an Ember and carry it to the Great Lantern.
+The open night is the full race: villagers give clues, and three rival yetis race you
+for three Embers. The story and levels are in [docs/story.md](docs/story.md).
 
 ## What's here
 

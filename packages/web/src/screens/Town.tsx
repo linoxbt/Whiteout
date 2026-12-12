@@ -89,7 +89,7 @@ export function Town({ seed: seedParam }: { seed?: string }) {
       };
     }
     const frame = (now: number) => {
-      const dt = Math.min(100, now - last);
+      const dt = Math.max(0, Math.min(100, now - last));
       last = now;
       if (startedRef.current) game.update(dt);
       const evs = game.events.splice(0);

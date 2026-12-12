@@ -14,7 +14,8 @@
  *   too, but the Constable comes after you.
  * - The blizzard's drifts are snowbanks in the road until the plough clears them.
  */
-import { BOT_SEARCH_MS, SEARCH_MS, TownGame, type Villager } from '../town/sim';
+import { BOT_SEARCH_MS, OPEN_NIGHT, SEARCH_MS, TownGame, type NightRules, type Villager } from '../town/sim';
+import type { Night } from './nights';
 import { H, W, type Building } from '../town/world';
 import { doorPoint, tileX, tileZ, toX, toZ, type BuildingShape } from './map';
 import { NO_INPUT, OpenWorld, type Car, type Input, type OpenEvent, type Person } from './sim';
@@ -46,13 +47,31 @@ export class OpenGame {
   events: OpenEvent[] = [];
   started = false;
 
-  constructor(seed: number, shapes?: BuildingShape[]) {
-    this.game = new TownGame(seed);
+  /** The story night being played, or null for the open night. */
+  readonly night: Night | null;
+
+  constructor(seed: number, shapes?: BuildingShape[], night: Night | null = null) {
+    const rules: NightRules = night?.rules ?? OPEN_NIGHT;
+    this.night = night;
+    this.game = new TownGame(seed, rules);
     this.game.external = true;
+    if (night) {
+      night.start?.(this.game);
+      const g = this.game;
+      if (night.talk) g.talkHook = (v) => night.talk!(g, v);
+    }
     this.game.player.fuel = 0;
     for (const b of this.game.bots) b.speed = RIVAL_TILES_PER_S;
     const sp = this.game.player;
-    this.ow = new OpenWorld(this.game.town, { mode: 'practice', seed, shapes, spawn: { x: toX(sp.x), z: toZ(sp.y) + 0.8 } });
+    const L = this.game.lantern;
+    this.ow = new OpenWorld(this.game.town, {
+      mode: 'practice',
+      seed,
+      shapes,
+      spawn: { x: toX(sp.x), z: toZ(sp.y) + 0.8 },
+      // The Great Lantern's stone base.
+      obstacles: [{ x: toX(L.x), z: toZ(L.y), hx: 0.55, hz: 0.55 }],
+    });
     this.ow.player.yaw = Math.PI;
     // One set of drifts: the rules make them, the plough in the physics clears them.
     this.ow.drifts = this.game.drifts;
@@ -168,7 +187,7 @@ export class OpenGame {
     const g = this.game;
     const ow = this.ow;
     const pl = ow.player;
-    const dt = Math.min(dtMs, 100) / 1000;
+    const dt = Math.max(0, Math.min(dtMs, 100)) / 1000;
     const busy = !this.started || g.over;
     // Held still while frozen in ice or reading the result of a search.
     if (g.frozen(g.player)) pl.holdUntil = Math.max(pl.holdUntil, ow.now + 0.15);
@@ -200,7 +219,7 @@ export class OpenGame {
     }
     g.player.fuel = 0;
     this.syncVillagers();
-    if (this.started) g.update(dtMs);
+    if (this.started) g.update(Math.max(0, dtMs));
     // Out of the house with whatever was in it.
     if (this.searching && !g.player.searching) {
       const d = doorPoint(this.searching.shape);

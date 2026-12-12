@@ -378,7 +378,7 @@ export class OpenRenderer {
     (L.halo.material as THREE.SpriteMaterial).opacity = Math.min(1, k * 0.9 + pulse * 0.35);
     L.halo.scale.setScalar(4 + k * 4 + pulse);
     const html = carrying ? 'Great Lantern · bring the Ember here' : `Great Lantern · ${lit}/${L.flames.length}`;
-    this.label('lantern', 'ot-label ot-lantern', L.x, 6.4, L.z, html);
+    this.label('lantern', 'ot-label ot-lantern', L.x, 6.4, L.z, this.intro ? null : html);
   }
 
   /** The building under a screen point (a tap on a house), or null. */
